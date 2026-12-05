@@ -1009,8 +1009,11 @@ CHANGES_JSONL = "data/changes.jsonl"
 AMEND_LIMIT = 2000
 
 
-def load_known_active(csv_path):
+def load_known_active(csv_path, doc_types=None):
     """({entity_name: {detail_url, ...}}, {detail_url: (values...)}) for Active rows.
+
+    `doc_types`, when given, is a dict filled with {detail_url: document type} for the
+    same rows, for withheld_types() below.
 
     None (not a pair) means the CSV doesn't exist at all -- --daily's signal to
     refuse rather than treat a missing baseline as "nothing was ever active".
@@ -1037,6 +1040,8 @@ def load_known_active(csv_path):
             if len(r) > 9 and r[8] == "Active":
                 known.setdefault(r[3], set()).add(r[9])
                 baseline[r[9]] = tuple(r[column] for _key, column, _label in WATCHED_FIELDS)
+                if doc_types is not None:
+                    doc_types[r[9]] = r[1]
     return known, baseline
 
 
@@ -1441,6 +1446,40 @@ def dataset_breaker(known, vanished):
     return None
 
 
+# A whole document type the state stops listing for an entity, while it goes on listing the
+# entity's other types. From 2 Dec 2026 the search stopped returning Health & Human Services'
+# Y3 documents -- 3,809 open-ended (2099) subawards to local health departments and the like --
+# under any Status: they were in neither the Active nor the Expired listing, while DHHS's other
+# types and the Department of Environmental Quality's own Y3 documents were listed as before.
+# refuse_flips rightly would not expire 68% of the entity at once, but a refusal holds the night
+# open, and with the state withholding the type night after night the state dataset went
+# unstamped and every nightly run went red (2-5 Dec 2026). Records that are withheld have not
+# ended, and are not refused either: they are set aside -- held Active as last listed, neither
+# flipped nor counted against the entity -- and the rest of the entity is judged as usual, so
+# the night can finish. A warning names the type every night it stays withheld.
+#
+# Only a type that vanishes completely qualifies: contracts genuinely ending are spread over
+# end dates and types, and do not take every record of one type with them while sparing the
+# rest. An entity that lists nothing at all is still refused (refuse_flips), since that is the
+# state answering empty, not withholding a type.
+WITHHELD_FLOOR = 20     # known-active records of a type, below which its vanishing can be real endings
+
+
+def withheld_types(known, seen, doc_types, seen_types):
+    """{document type: known-active URLs} the state stopped listing for one entity tonight.
+
+    `known` and `seen` are the entity's known-active and listed URLs, `doc_types` maps each
+    known URL to its document type, and `seen_types` is the set of types listed tonight.
+    """
+    if not seen:
+        return {}
+    by_type = {}
+    for url in known:
+        by_type.setdefault(doc_types.get(url, ""), set()).add(url)
+    return {t: urls for t, urls in by_type.items()
+            if t and t not in seen_types and len(urls) >= WITHHELD_FLOOR and not (urls & seen)}
+
+
 # A record --daily flipped to Expired is flipped back when the Active search lists it again.
 # Until Oct 2026 nothing did that: the record was unknown, so it was fetched and appended as a
 # new Active row beside its stale Expired one, and the CSV listed it twice. Flipping back trusts
@@ -1566,7 +1605,8 @@ def run_daily(args):
     # whose row was cut short counts as unknown tonight and is fetched again.
     repair_csv_tail(output_csv)
 
-    loaded = load_known_active(output_csv)
+    known_types = {}
+    loaded = load_known_active(output_csv, known_types)
     known_active, baseline = loaded if loaded else (None, None)
     if known_active is None:
         print(f"ERROR: refusing --daily: {output_csv} does not exist. This dataset needs a "
@@ -1625,13 +1665,15 @@ def run_daily(args):
         entity_val = entities[entity_name]
         known = known_active.get(entity_name, set())
         seen = set()
+        seen_types = set()
         returned = {}   # detail_url -> record, for listed records the CSV holds only as Expired
         changed = {}    # detail_url -> record, for known records listed with new values
         rows = HeldRows()
         documents = []
 
-        def note_seen(record, _seen=seen, _returned=returned, _changed=changed):
+        def note_seen(record, _seen=seen, _types=seen_types, _returned=returned, _changed=changed):
             _seen.add(record["detail_url"])
+            _types.add(record["doc_type"])
             if document_key(record["detail_url"]) in expired_only:
                 _returned[record["detail_url"]] = record
             elif field_changes(record, baseline):
@@ -1658,6 +1700,17 @@ def run_daily(args):
             print(f"  {entity_name}: not finished this run, will re-scan from the top later."
                   + (f" Its {len(rows):,} new record(s) are not written yet." if rows else ""))
             continue
+
+        withheld = withheld_types(known, seen, known_types, seen_types)
+        if withheld:
+            withheld_count = sum(len(u) for u in withheld.values())
+            print(f"::warning title=Daily scrape: the state stopped listing a document type::"
+                  f"{args.dataset}: {entity_name}: "
+                  + "; ".join(f"{len(u):,} active {t} record(s)" for t, u in sorted(withheld.items()))
+                  + f" are no longer listed at all, while its other types are. Holding those {withheld_count:,} "
+                  "as Active, as last listed, rather than expiring them; the rest of the entity is "
+                  "judged as usual. If the state has really ended them, they need a full re-scrape.")
+            known = known - set().union(*withheld.values())
 
         scanned_known += len(known)
         scanned_vanished += len(known - seen)
@@ -1703,6 +1756,8 @@ def run_daily(args):
             "flipped_to_expired": len(vanished),
             "flipped_back": len(returned),
         }
+        if withheld:
+            report[entity_name]["withheld"] = withheld_count
         flips[entity_name] = vanished
         backs[entity_name] = returned
         # Whatever the leak verdicts: they judge records the CSV holds as Expired or has

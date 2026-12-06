@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Starts the GitHub nightly from this Mac at 22:20 local time: scripts/trigger_nightly.sh.
+  __HOME__ is replaced when installing (see README, "Starting the nightly from the Mac"):
+
+    sed "s|__HOME__|$HOME|g" scripts/launchd/com.justindiep.ne-contracts.nightly-trigger.plist \
+      > ~/Library/LaunchAgents/com.justindiep.ne-contracts.nightly-trigger.plist
+    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.justindiep.ne-contracts.nightly-trigger.plist
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.justindiep.ne-contracts.nightly-trigger</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>__HOME__/Developer/ne-contracts/scripts/trigger_nightly.sh</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key>
+    <integer>22</integer>
+    <key>Minute</key>
+    <integer>20</integer>
+  </dict>
+  <key>StandardOutPath</key>
+  <string>__HOME__/Developer/ne-contracts/logs/nightly_trigger.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/Developer/ne-contracts/logs/nightly_trigger.log</string>
+</dict>
+</plist>

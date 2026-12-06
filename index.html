@@ -482,6 +482,8 @@
             and the count says how many are in what you are looking at. An end date shown as
             <i>open-ended</i> is the state's own placeholder for "no fixed end" (12/31/2099, 01/01/2099
             or 12/31/9999); hover it for the date as recorded, which is also what the CSV export carries.
+            On an Expired record the same placeholder reads <i>ended, date not recorded</i>: the record
+            has left the state's Active list, but the state never replaced the placeholder with a date.
             Vendor names are shown with stray spaces and control characters tidied; the export keeps
             the state's exact spelling.
           </p>
@@ -787,7 +789,15 @@
 
   // An End cell's text and hover. The raw date always leads the title, which
   // is what the selftest reads back to compare with the export.
-  function endShown(n) { return isOpenEnded(n) ? "open-ended" : fmtDate(n); }
+  //
+  // An Expired record with the placeholder has ended; the state just never
+  // recorded when. The nightly flips a record to Expired when it leaves the
+  // Active list, and keeps the end date it had there: 3,005 state records in
+  // Dec 2026. "open-ended" beside an Expired pill read as a contradiction.
+  var ENDED_NO_DATE = "ended, date not recorded";
+  function endShown(n, expired) {
+    return isOpenEnded(n) ? (expired ? ENDED_NO_DATE : "open-ended") : fmtDate(n);
+  }
   function endTitle(n) { return isOpenEnded(n) ? fmtDate(n) + OPEN_TITLE : ""; }
 
   // Values the state published that cannot all be right as they stand. They
@@ -1523,7 +1533,7 @@
     var wn = whenRange($("when").value, dataDay());
     var wcol = wn ? (wn.ends ? end : begin) : null, w0 = wn ? wn.from : 0, w1 = wn ? wn.to : 0;
 
-    var order = orderFor(sortKey), out = viewBuf, count = 0, total = 0, odd = 0;
+    var order = orderFor(sortKey), out = viewBuf, count = 0, total = 0, odd = 0, top = -1;
     var p = sortDir > 0 ? 0 : N - 1, stop = sortDir > 0 ? N : -1;
     for (; p !== stop; p += sortDir) {
       var j = order[p];
@@ -1543,6 +1553,7 @@
           !(dhit && dhit.has(j))) continue;
       out[count++] = j;
       total += amount[j];
+      if (top < 0 || amount[j] > amount[top]) top = j;
       if (oddCol[j]) odd++;
     }
 
@@ -1558,13 +1569,15 @@
     // reader back to the top. The count is there for anything the inputs do
     // not name: a list that changed under the same inputs still starts at its
     // top.
-    var key = [q, ti, si, ei, mn, mx, d0, d1, onlyBadDates, descWant, dhit ? 1 : 0,
-               sortKey, sortDir].join("\u0001");
+    // $("when") too: a "Began or ends" preset (PR #25) is a new list as much as
+    // a year range is.
+    var key = [q, ti, si, ei, mn, mx, d0, d1, $("when").value, onlyBadDates, descWant,
+               dhit ? 1 : 0, sortKey, sortDir].join("\u0001");
     if (key !== lastKey || count !== lastCount) scroller.scrollTop = 0;
     lastKey = key;
     lastCount = count;
     render();
-    summarize(total, odd);
+    summarize(total, odd, top);
     writeState();
   }
 
@@ -1578,10 +1591,30 @@
   // filter loop, so it costs nothing a keystroke was not already paying.
   // When the rows include values that cannot be right, the sentence says the
   // total includes them -- it is the state's arithmetic, not a corrected one.
-  function summarize(total, odd) {
+  //
+  // And when one record is a quarter or more of the total, it says so, and how
+  // much the rest add up to. A handful of rows carry the headline: three
+  // Medicaid plans at $6.65B each, and UNL 58-1-1451, EBSCO, $4.0B for 2016,
+  // which is likely a typo for a far smaller figure. A reader quoting "$X in
+  // contracts" should see when one row is most of X. (audit, Dec 2026)
+  var DOMINANT_SHARE = 0.25;
+  function dominantNote(total, top) {
+    if (view.length < 2 || top < 0 || !(total > 0)) return "";
+    var share = amount[top] / total;
+    if (!(share >= DOMINANT_SHARE)) return "";
+    return ' · <span class="oddnote" title="' + esc("The largest is " + docStr(top) + ", " + vname[vendorIdx[top]] + ", " +
+      meta.entities[entityCol[top]] + ", " + fmtTotal.format(amount[top]) + ". Recorded amounts are often ceilings, and a few are " +
+      "typos; check a dominant record against its document before quoting the total.") + '">' +
+      Math.round(share * 100) + "% of it is one record; the other " +
+      (view.length - 1).toLocaleString() + " add up to " + fmtTotal.format(total - amount[top]) +
+      "</span>";
+  }
+
+  function summarize(total, odd, top) {
     $("count").innerHTML =
       "<b>" + view.length.toLocaleString() + "</b> of " + N.toLocaleString() + " records" +
       (view.length ? " · <b>" + fmtTotal.format(total) + "</b> in recorded amounts" : "") +
+      dominantNote(total, top === undefined ? -1 : top) +
       (odd ? ' · <span class="oddnote" title="Negative amounts, end dates before begin dates or ' +
              'impossible years, as the state published them. Each such row is marked; see ' +
              '&quot;How this page works&quot;.">includes ' + odd.toLocaleString() + " row" +
@@ -1649,7 +1682,7 @@
         '<td class="amt">' + fmtMoney.format(amount[id]) + "</td>" +
         '<td class="dt begin">' + fmtDate(begin[id]) + "</td>" +
         '<td class="dt end"' + (isOpenEnded(end[id]) ? ' title="' + esc(endTitle(end[id])) + '"' : "") +
-          ">" + endShown(end[id]) + "</td>" +
+          ">" + endShown(end[id], statusCol[id] !== 0) + "</td>" +
         '<td class="st"><span class="pill ' + (statusCol[id] === 0 ? "active" : "expired") + '">' +
           esc(meta.statuses[statusCol[id]]) + "</span></td>" +
         '<td class="ag">' + esc(meta.entities[entityCol[id]]) + "</td>" +
@@ -2072,6 +2105,13 @@
     }
   }
 
+  function notReadYetFloor() {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec((meta && meta.descAsOf) || "");
+    if (!m) return null;
+    var day = +m[1] * 10000 + +m[2] * 100 + +m[3];
+    return { day: day, floor: addDays(day, -30) };
+  }
+
   // An empty description is not the same fact as an absent one, and a reader
   // cannot tell them apart from a blank space. Say which it is: the state
   // published no document at all, or it published one we could not read.
@@ -2085,6 +2125,17 @@
   // is shorter anyway. See README.md, "Things that bit us".
   function whyBlank(id) {
     if (!viewPresent[id]) return "The state publishes no document for this record.";
+    // Descriptions come from a job that runs apart from the nightly scrape, so
+    // a new record's document may simply not have been read yet. Until Dec 2026
+    // this said "could not be read" for about 6,000 records begun after the
+    // descriptions were last published, 26 days earlier. meta.descAsOf is that
+    // publish date; a record that began within 30 days of it, or since, is the
+    // likely case. Without the date (an older payload) nothing changes.
+    var since = notReadYetFloor();
+    if (since && begin[id] >= since.floor) {
+      return "Not read yet: descriptions were last added on " + fmtDate(since.day) +
+        ", and this record's document may be newer than that.";
+    }
     // With the other documents listed right above, "this document" would read
     // as a claim about all of them. It is only ever about the one the
     // description is read from.
@@ -2232,9 +2283,12 @@
   function factsLine(id) {
     var e = end[id];
     var ends = isOpenEnded(e)
-      ? '<span title="' + esc(endTitle(e)) + '">open-ended</span>' : esc(fmtDate(e) || "—");
+      ? '<span title="' + esc(endTitle(e)) + '">' + esc(endShown(e, statusCol[id] !== 0)) + "</span>"
+      : esc(fmtDate(e) || "—");
+    // "ends ended, date not recorded" would stutter: that phrase stands alone.
+    var endsPart = isOpenEnded(e) && statusCol[id] !== 0 ? ends : "ends " + ends;
     return '<div class="facts"><b>' + esc(fmtMoney.format(amount[id])) + "</b> · begins " +
-      esc(fmtDate(begin[id]) || "—") + " · ends " + ends + ' · <span class="pill ' +
+      esc(fmtDate(begin[id]) || "—") + " · " + endsPart + ' · <span class="pill ' +
       (statusCol[id] === 0 ? "active" : "expired") + '">' + esc(meta.statuses[statusCol[id]]) +
       "</span></div>" +
       (oddCol[id] ? '<div class="oddity">The state published this record with ' +
@@ -3072,7 +3126,7 @@
           continue;
         }
         if (spec.show) want_ = spec.show(want_);
-        if (spec.openEnded && shown === "open-ended") {
+        if (spec.openEnded && (shown === "open-ended" || shown === ENDED_NO_DATE)) {
           var raw = row.titles[spec.td] || "";
           if (raw.indexOf(OPEN_TITLE) < 0) {
             bad.push("row " + row.id + " " + spec.name + ": shown open-ended with no recorded date");

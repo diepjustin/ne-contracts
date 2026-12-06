@@ -169,3 +169,10 @@ def test_a_listing_failure_fails_the_step(tmp_path, monkeypatch, capsys):
 def test_candidates_are_the_tag_then_the_newest_prefixed_release(tags, expected):
     releases = [{"tag": t, "assets": []} for t in tags]
     assert fra.candidates(releases, "x", "extraction-data-" if tags != ["x"] else "x") == expected
+
+
+def test_the_assets_publish_time_is_left_beside_it_for_the_build(tmp_path, monkeypatch):
+    fake = FakeGh([BOTH])
+    rc, _ = run(tmp_path, monkeypatch, fake)
+    assert rc == 0
+    assert (tmp_path / "ai_summaries.jsonl.updated").read_text() == FRESH + "\n"

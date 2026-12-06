@@ -10,7 +10,9 @@ Two things live here: a scraper, and a static searchable site built from what it
 collects. `index.html` sits at the folder root because that root is the published URL.
 There is no backend and no framework.
 
-**739,605 records · 540,074 descriptions · 92 entities · one 6.85 MB page.**
+**773,901 records · 574,933 descriptions · 92 entities**, as built on 5 Dec 2026. The page's
+own status bar has today's counts; the figures further down are from when each section was
+written, and say so where it matters.
 
 | | |
 |---|---|
@@ -25,7 +27,7 @@ There is no backend and no framework.
 
 ## What's in the data
 
-**739,605 records across 92 entities** — every state agency, board and commission the
+**About 774,000 records across 92 entities** (773,901 on 5 Dec 2026) — every state agency, board and commission the
 database lists (83), plus all nine University of Nebraska and Nebraska State College
 campuses. Both Active and Expired, contracts and purchase orders. **The initial
 collection finished on 9–11 Aug 2026; since then each night re-reads the Active
@@ -195,7 +197,7 @@ are kept. (Some scanned documents also carry a separate, labelled, unverified AI
 beside the description; it is never mixed into one. See
 [Generated and OCR'd content](#generated-and-ocrd-content).)
 
-**540,074 of 739,605 rows have one**, 94.8% of every document that could be read at all.
+**574,933 of 773,901 rows have one** on 5 Dec 2026 (540,074 of 739,605 in Oct).
 They come from three places, in this order of preference:
 
 | source | rows | what it is |
@@ -346,7 +348,8 @@ Where a summary goes:
   whenever it rebuilds (falling back to the newest `extraction-data-*` release while that
   one is missing), and warns when the asset is more than 14 days old; with neither, it
   builds without summaries.
-- `scripts/publish_ai_summaries.sh`, run by hand on the Mac, publishes the file to one
+- `scripts/publish_ai_summaries.sh`, run on the Mac at the end of each night that installed
+  a fresh hub-data release (and by hand when needed), publishes the file to one
   stable release, `ai-summaries-data` (asset `ai_summaries.jsonl.gz`), and
   `scripts/publish_scope.sh` does the same for `scope.jsonl` (`scope-data`,
   `scope.jsonl.gz`). Each refuses a file that does not parse, names a model
@@ -403,7 +406,15 @@ the night before's data. It takes only those four files, not the release's `docu
 so the Mac's own build calls the document count of newer records unknown, which nothing
 it feeds depends on. Then come
 `build_site.py`, a prune of every `d/` build but the current one, `extract_text.py`,
-`extract_scope.py`, `ocr_pilot.py` and `generate_ai_summaries.py`.
+`extract_scope.py`, `ocr_pilot.py` and `generate_ai_summaries.py`. Since Dec 2026 the night
+ends by publishing: after a night that installed a fresh release, it runs
+`publish_scope.sh` and `publish_ai_summaries.sh` (each only if the step that makes its file
+succeeded) and dispatches `pages.yml`, so the site has them the same morning. Until then
+publishing was done by hand with no reminder, and descriptions sat unpublished from 9 Nov
+to 5 Dec 2026 while the page called about 6,000 new records' documents unreadable.
+`NE_OCR_AUTO_PUBLISH=0` turns it off. Since the nightly is now dispatched from the Mac at
+22:20 (see [Nightly automation](#nightly-automation)), its release is normally out long
+before 04:30.
 
 A step that fails does not stop the ones after it, but the script now exits with the
 first non-zero step code: 3 when the day's release is not out yet, 4 when it is unusable
@@ -1253,6 +1264,28 @@ sweep, a second pass (`--hours 0.1` each) re-reads whatever a dataset left unfin
 usually an entity the state answered empty for: on 7 Nov 2026 Chadron State College's
 contract search came back empty, the scraper refused to expire its 225 active contracts,
 and the run went red until the backup read it 80 minutes later.
+
+**Since Dec 2026 the night's first run comes from the Mac, not the scheduler.** GitHub
+started the `17 3` entry 8–12 hours late from mid-Nov 2026, then 17.6 hours late on 1 Dec
+and 22.8 hours late for 2 Dec. The 1 Dec run began after noon Central, so it counted as
+the 1 Dec night, and the 30 Nov night got no scrape at all while every run stayed green.
+`scripts/trigger_nightly.sh` now runs from a LaunchAgent on the Mac at 22:20 Central and
+dispatches `daily.yml` with `gated=true`, which GitHub starts within a minute and which
+gates exactly like a scheduled run. The cron entries stay as backups for a night the Mac
+is asleep or off. The trigger also posts a macOS notification when the newest hub-data
+release is over 36 hours old, the one check that runs outside GitHub. And the gate now
+records a whole earlier night with no finished scrape (`nightly_gate.py --missed`), and
+the run's last step fails with "A night was never scraped".
+
+To install the trigger on the Mac, from `~/Developer/ne-contracts` (gh must have the
+`workflow` scope: `gh auth refresh -s workflow`):
+
+```sh
+sed "s|__HOME__|$HOME|g" scripts/launchd/com.justindiep.ne-contracts.nightly-trigger.plist \
+  > ~/Library/LaunchAgents/com.justindiep.ne-contracts.nightly-trigger.plist
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.justindiep.ne-contracts.nightly-trigger.plist
+scripts/trigger_nightly.sh --dry-run
+```
 
 **The scheduler is hours late, not minutes.** This said "30–90 minutes" until 9 Sep 2026,
 which was wrong. Measured across all 28 nights from 13 Aug to 9 Sep, the live cron entry

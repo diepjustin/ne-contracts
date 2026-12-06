@@ -17,6 +17,10 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # The default is 5 open PRs, and Dependabot opens nothing more while 5 are open.
+    # From 9 Nov to 6 Dec 2026 five waited (three pyobjc bumps, PyMuPDF 2.1 and
+    # pytest), so the pypdf 6.21.4 security fix never got a PR at all.
+    open-pull-requests-limit: 15
     groups:
       # Each pyobjc framework requires pyobjc-core and the frameworks it builds on at
       # >= its own version, so a framework bumped alone cannot install: on 6 Nov 2026

@@ -26,6 +26,10 @@ on:
         description: 'After checking a night the guard rail rejected (data/.guard_rejected), accept it and publish again.'
         type: boolean
         default: false
+      collapse_copies:
+        description: 'Once: drop from the CSVs the superseded copies the site already leaves out (scripts/collapse_copies.py).'
+        type: boolean
+        default: false
       dry_run:
         description: 'Scrape and run the publish checks, but do not deploy.'
         type: boolean
@@ -209,6 +213,15 @@ jobs:
       # the nightly steps: it re-reads just the named entity and restores its
       # strays with tonight's values, then the normal step below reads the rest
       # (or, on a same-day re-run, finds them done) and stamps the dataset.
+      # By hand, once: the CSVs then hold one row per record, as the site does (audit S2).
+      # Before the scrape, so tonight's diff and release are made from the collapsed files.
+      - name: Collapse superseded copies (manual dispatch only)
+        if: >-
+          steps.gate.outputs.proceed == 'true'
+          && github.event_name == 'workflow_dispatch'
+          && github.event.inputs.collapse_copies == 'true'
+        run: python3 scripts/collapse_copies.py --write
+
       - name: Accept strays (manual dispatch only)
         if: >-
           steps.gate.outputs.proceed == 'true'

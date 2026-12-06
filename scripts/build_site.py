@@ -65,6 +65,27 @@ OUT_JSON = os.path.join(OUT_DIR, "data.json")
 DETAIL_BASE = "https://statecontracts.nebraska.gov/Search/SearchDocuments"
 VIEW_BASE = "https://statecontracts.nebraska.gov/Search/ViewDocument?D="
 
+DOCUMENTS_JSONL = os.path.join(ROOT, "data", "documents.jsonl")
+
+
+def withdrawn_documents(path=None):
+    """document_key of every record whose latest documents.jsonl entry lists no document.
+
+    The CSV's View URL is what the record offered when it was scraped. When the backfill
+    or a later nightly read the record's page again and found nothing, the link points at
+    a document the state no longer publishes: 2,283 rows on 5 Dec 2026 (audit D5). The
+    build publishes those rows as having no document, so the page links to the state's
+    record page and says it publishes none, which is what the state shows now. The CSV is
+    left as it was scraped.
+    """
+    path = path or DOCUMENTS_JSONL
+    if not os.path.exists(path):
+        return set()
+    sys.path.insert(0, os.path.join(ROOT, "scripts"))
+    from scrape import load_documents  # noqa: E402
+    return {k for k, e in load_documents(path).items() if e.get("n") == 0}
+
+
 def load_document_counts(detail_urls, view_tokens):
     """(docCount column, row -> packed document list, drift report).
 
@@ -503,6 +524,10 @@ def main():
     # rewrites an amended row and logs what moved to changes.jsonl, which is
     # where the history belongs, not in a second row the totals add up.
     kept, twin_keys, active_urls, active_renamed = copies(DATA.values())
+    withdrawn = withdrawn_documents()
+    withdrawn_rows = 0
+    if withdrawn:
+        from scrape import document_key  # noqa: E402  (withdrawn_documents put scripts/ on the path)
     ordinal = -1
     twins = 0
     twin_amount = 0.0
@@ -576,6 +601,9 @@ def main():
                 view = r["View URL"]
                 if view and not view.startswith(VIEW_BASE):
                     sys.exit(f"unexpected view URL shape: {view[:80]}")
+                if view and withdrawn and document_key(detail) in withdrawn:
+                    view = ""
+                    withdrawn_rows += 1
 
                 doc = r["Document Number"].encode("utf-8")
                 if len(doc) > 255:
@@ -713,6 +741,9 @@ def main():
     if stale:
         print(f"stale twins   : {stale:,} dropped, ${stale_amount:,.2f} no longer counted twice "
               "(an older Expired copy of an Active row with the same Detail URL)")
+    if withdrawn_rows:
+        print(f"withdrawn docs: {withdrawn_rows:,} row(s) published with no document: the state's "
+              "page for the record lists none any more, so their old link would fail")
     if renames:
         print(f"renamed copies: {renames:,} dropped, ${renames_amount:,.2f} no longer counted twice "
               "(an Expired copy of an Active record the state now shows under another vendor name)")

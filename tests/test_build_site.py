@@ -598,6 +598,7 @@ def _build(monkeypatch, tmp_path, rows):
 
     monkeypatch.setattr(build_site, "DATA", paths)
     monkeypatch.setattr(build_site, "SCRAPE_META", str(tmp_path / "scrape_meta.json"))
+    monkeypatch.setattr(build_site, "DOCUMENTS_JSONL", str(tmp_path / "documents.jsonl"))
     monkeypatch.setattr(build_site, "incomplete_coverage", lambda: [])
     monkeypatch.setattr(build_site, "load_document_counts", lambda urls, _tokens: (
         [255] * len(urls), {}, {"checked": 0, "moved": 0, "gone": 0, "clamped": 0}))
@@ -1037,3 +1038,17 @@ def test_a_reused_key_with_another_begin_date_is_two_records(monkeypatch, tmp_pa
                  begin="02/01/2023"),
     ])
     assert payload["meta"]["count"] == 2
+
+
+def test_a_link_to_a_document_the_state_withdrew_is_not_published(monkeypatch, tmp_path, capsys):
+    """D5: the record's page was read again and lists no document, so the CSV's View URL
+    points at nothing. The row is published as having none; another row keeps its link."""
+    import scrape
+
+    gone = _row("1454299", "Active", "$4,920.00", "dn1")
+    (tmp_path / "documents.jsonl").write_text(
+        json.dumps({"k": scrape.document_key(gone[9]), "n": 0, "seen": "2026-08-20"}) + "\n", encoding="utf-8")
+    payload = _build(monkeypatch, tmp_path, [gone, _row("300100", "Active", "$50.00", "dn2", tok="t2")])
+
+    assert [r[9] for r in payload["rows"]] == ["", "t2"]
+    assert "withdrawn docs: 1 row(s)" in capsys.readouterr().out

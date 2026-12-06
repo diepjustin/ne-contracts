@@ -333,6 +333,14 @@
   thead th .sort { all: unset; cursor: pointer; }
   thead th .sort:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   td { padding: 7px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  /* A whole number of pixels per row, which the virtualised table counts on.
+     Padding, line height and the status pill came to 37.5px, which Chromium
+     drew as alternating 37 and 37.5 deep in the list while the script assumed
+     33, so the last records could not be scrolled into view (audit F3). A
+     cell's height is a minimum, so this rounds that up to 38. */
+  @media (min-width: 721px) {
+    #scroller tbody tr[data-row] > td { height: 38px; box-sizing: border-box; }
+  }
   tbody tr:nth-child(even) { background: var(--row-alt); }
   tbody tr:hover { background: var(--panel); }
   /* Rows become keyboard-operable (tabindex) only once there is
@@ -662,13 +670,30 @@
   // staging/ is this same file with "../" here, and nothing else changed.
   var BASE = "";
 
-  // A row's height, which the virtualised table depends on being exact: 33px
-  // as a table row, CARD_H as a phone card (see the second max-width: 720px
-  // rule). Re-read whenever the window crosses that width.
-  var TABLE_ROW_H = 33, CARD_H = 70, BUF = 8;
+  // A row's height, which the virtualised table depends on being exact: 38px
+  // as a table row (the min-width: 721px rule on its cells), CARD_H as a phone
+  // card (see the second max-width: 720px rule). Re-read whenever the window
+  // crosses that width, and checked against a drawn row by measureRow().
+  var TABLE_ROW_H = 38, CARD_H = 70, BUF = 8;
   var narrow = window.matchMedia ? window.matchMedia("(max-width: 720px)") : null;
   var ROW_H = narrow && narrow.matches ? CARD_H : TABLE_ROW_H;
   function rowHeight() { ROW_H = narrow && narrow.matches ? CARD_H : TABLE_ROW_H; }
+
+  // ...and the height a drawn row really has, which is what the arithmetic must
+  // use. The stylesheet does not pin it: padding, line height and the status pill
+  // made a desktop row 37.5px in Chromium while this said 33, so in the default
+  // list the last 3-7 records could never be scrolled into view (audit F3, Nov
+  // 2026). Fonts differ by browser, so it is measured rather than restated. Only
+  // a real difference re-renders, so this settles after one pass.
+  function measureRow() {
+    var probe = tbody.querySelector("tr[data-row]");
+    if (!probe) return;
+    var got = probe.getBoundingClientRect().height;
+    if (!(got > 10) || Math.abs(got - ROW_H) < 0.25) return;
+    if (narrow && narrow.matches) CARD_H = got; else TABLE_ROW_H = got;
+    ROW_H = got;
+    requestAnimationFrame(render);
+  }
 
   // Browsers cap how tall one element may be -- Chrome at 2^24 px. All 738,195
   // rows at 33 px is 24.4 million, so spacer rows sized to the true height get
@@ -1627,7 +1652,11 @@
     var top = scroller.scrollTop;
     // On the very first paint the scroller was just unhidden and layout has not
     // flushed, so clientHeight reads 0 and we would render only BUF rows.
-    var h = scroller.clientHeight || window.innerHeight;
+    // Less the sticky header, which sits inside the scroller: rows only ever
+    // show under it. Counting it as row space left the last rows a header's
+    // height below the reachable bottom (audit F3).
+    var thead = scroller.querySelector("thead");
+    var h = (scroller.clientHeight || window.innerHeight) - (thead ? thead.offsetHeight : 0);
     var full = view.length * ROW_H;
 
     // Under the cap a scrolled pixel is a listed pixel. Over it, the spacers
@@ -1702,6 +1731,7 @@
       if (from) keep = { row: from.dataset.row, link: had.tagName === "A" };
     }
     tbody.innerHTML = html;
+    measureRow();
     if (keep) {
       var back = tbody.querySelector('tr[data-row="' + keep.row + '"]');
       if (back && keep.link) back = back.querySelector("a[data-row]");

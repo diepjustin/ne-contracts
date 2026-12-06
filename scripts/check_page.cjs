@@ -262,6 +262,27 @@ async function checkPage(browser, base, name) {
 
   const count = () => page.$eval("#count", (e) => e.textContent);
   const before = await count();
+  // The very end of the full list must be reachable: until Dec 2026 the script
+  // assumed 33px rows that drew at 37.5, and the last 3-7 records sat below the
+  // bottom of the scroll range (audit F3).
+  const bottom = await page.evaluate(async () => {
+    const s = document.getElementById("scroller");
+    for (let i = 0; i < 4; i++) {
+      s.scrollTop = s.scrollHeight;
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    }
+    const rows = [...document.querySelectorAll("#rows tr[data-row]")];
+    const last = rows[rows.length - 1];
+    const edge = s.getBoundingClientRect().top + s.clientTop + s.clientHeight;
+    const gap = last ? last.getBoundingClientRect().bottom - edge : null;
+    s.scrollTop = 0;
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    return gap;
+  });
+  console.log(`${name}: last row ends ${bottom === null ? "?" : bottom.toFixed(1)} px from the bottom edge`);
+  if (bottom === null || bottom > 1.5) {
+    fail(`${name}: end of the list`, `the last drawn row ends ${bottom} px below the scroller's bottom edge`);
+  }
   // Halfway down the full list first: a reader who drags the scrollbar and then searches.
   const from = await page.$eval("#scroller", (s) => {
     s.scrollTop = Math.floor((s.scrollHeight - s.clientHeight) / 2);

@@ -33,6 +33,10 @@ unfinished state dataset used to re-read contract and purchase-order from scratc
 
     python3 scripts/nightly_gate.py --meta data/scrape_meta.json --dataset contract --now "$RUN_STARTED"
 
+`--missed --meta <release's scrape_meta.json>` exits 1, naming them, when a whole night
+before tonight went by with no dataset finishing -- the scheduler starting the nightly so late
+that it counted as the next night. daily.yml turns that into an error at the end of the run.
+
 And `--night-start --now "$RUN_STARTED"` prints when tonight began, for the last step's
 check_scrape_stamps.py --since: a dataset skipped that way finished before this run
 started, but not before tonight did.
@@ -65,6 +69,28 @@ def night_start(now):
     return noon
 
 
+def missed_nights(stamps, now):
+    """The night starts, oldest first, that passed with no dataset finishing at all.
+
+    Judged from the newest stamp of the three, before this run scrapes anything: if
+    even that one is older than the start of last night, last night (and any before it
+    back to that stamp's) went by without a finished scrape. In Dec 2026 GitHub started
+    the cron 17.6 h late on 1 Dec, after noon, so that run counted as the 1 Dec night
+    and the 30 Nov night got no scrape at all, while every run stayed green.
+    """
+    tonight = night_start(now)
+    moments = [check_scrape_stamps.parse_time(v) for v in stamps.values()]
+    if not moments:
+        return []
+    newest = max(moments)
+    missed = []
+    night = tonight - datetime.timedelta(days=1)
+    while newest < night:
+        missed.append(night)
+        night -= datetime.timedelta(days=1)
+    return sorted(missed)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Exit 0 only if every dataset already finished tonight.")
     parser.add_argument("--meta", help="a scrape_meta.json, e.g. from the newest hub-data release")
@@ -72,6 +98,9 @@ def main(argv=None):
                         help="judge only this dataset (repeatable; default: all three)")
     parser.add_argument("--night-start", action="store_true",
                         help="print when tonight began, as ISO-8601, and exit 0")
+    parser.add_argument("--missed", action="store_true",
+                        help="exit 1, naming them, if any night before tonight passed with no "
+                             "dataset finishing (judged from --meta's newest stamp); 0 otherwise")
     parser.add_argument("--now", default=None,
                         help="ISO-8601 with an offset, e.g. when the run started (default: the clock)")
     args = parser.parse_args(argv)
@@ -86,6 +115,18 @@ def main(argv=None):
         if args.night_start:
             print(since.isoformat())
             return 0
+        if args.missed:
+            stamps, unreadable = check_scrape_stamps.read_stamps(args.meta)
+            if unreadable:
+                print(f"cannot tell whether a night was missed: {unreadable}", file=sys.stderr)
+                return 0
+            gone = missed_nights(stamps, now)
+            if not gone:
+                return 0
+            print("no scrape finished in the night(s) beginning "
+                  + ", ".join(n.date().isoformat() for n in gone)
+                  + f" (newest stamp {max(stamps.values())})")
+            return 1
         stamps, unreadable = check_scrape_stamps.read_stamps(args.meta)
         found = [(d, why) for d, why in check_scrape_stamps.problems(stamps, since, unreadable)
                  if d in datasets]

@@ -46,11 +46,15 @@
 #   6. ocr            -- ocr_pilot.py: ocr_pilot.jsonl, skips tokens in it
 #   7. ollama         -- start the local Ollama server if it is not up
 #   8. summaries      -- generate_ai_summaries.py: ai_summaries.jsonl
+#   9. publish        -- after a night that installed a fresh release:
+#                        publish_scope.sh and publish_ai_summaries.sh, then a
+#                        pages.yml dispatch so the site has them within the
+#                        hour. NE_OCR_AUTO_PUBLISH=0 turns it off.
 #
 # OCR-recovered text (step 6) stays local until there's a decision about
 # surfacing it as a verbatim description. The AI summaries (step 8) are a
 # different, explicitly-labeled kind of claim -- see that script's docstring --
-# and ship separately, by hand, with scripts/publish_ai_summaries.sh.
+# and ship separately, with scripts/publish_ai_summaries.sh (step 9).
 #
 # A failing step does not stop the ones after it. Each step's exit code and
 # duration go to the log and to logs/ocr_status.json (rewritten atomically
@@ -82,6 +86,10 @@ STATUS_FILE="logs/ocr_status.json"
 HUB_FILES="nu_contracts.csv nu_purchase_orders.csv state_agencies.csv scrape_meta.json"
 
 LOCAL_SCRAPE="${NE_OCR_LOCAL_SCRAPE:-0}"
+# Publish tonight's descriptions and summaries at the end (see publish_outputs).
+AUTO_PUBLISH="${NE_OCR_AUTO_PUBLISH:-1}"
+PUBLISH_SCOPE="${NE_OCR_PUBLISH_SCOPE:-./scripts/publish_scope.sh}"
+PUBLISH_SUMMARIES="${NE_OCR_PUBLISH_SUMMARIES:-./scripts/publish_ai_summaries.sh}"
 # How long step 1 waits for today's release, and how long between tries.
 HUB_WAIT="${NE_OCR_HUB_WAIT:-10800}"
 HUB_POLL="${NE_OCR_HUB_POLL:-600}"
@@ -90,7 +98,7 @@ for arg in "$@"; do
     case "$arg" in
         --local-scrape) LOCAL_SCRAPE=1 ;;
         --dry-run) DRY_RUN=1 ;;
-        -h|--help) sed -n '2,72p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,76p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "unknown argument: $arg (try --help)" >&2; exit 64 ;;
     esac
 done
@@ -372,6 +380,7 @@ if [ "$LOCAL_SCRAPE" = "1" ]; then
 else
     run_step fetch fetch_hub_release
 fi
+FETCH_CODE=$LAST_CODE
 
 run_step build "$PY" scripts/build_site.py
 if [ "$LAST_CODE" -eq 0 ]; then
@@ -380,6 +389,7 @@ fi
 
 run_step extract_text "$PY" scripts/extract_text.py
 run_step extract_scope "$PY" scripts/extract_scope.py
+SCOPE_CODE=$LAST_CODE
 
 # --sample comfortably above the current ~109k scanned corpus so a run
 # always covers everything outstanding, not a fixed-size slice of it.
@@ -388,7 +398,50 @@ NEW_OCR=$(( $(line_count data/ocr_pilot.jsonl) - OCR_BEFORE ))
 
 run_step ollama start_ollama
 run_step summaries $CAFF "$PY" scripts/generate_ai_summaries.py --workers 2
+SUMMARIES_CODE=$LAST_CODE
 NEW_SUMMARIES=$(( $(line_count data/ai_summaries.jsonl) - SUMMARIES_BEFORE ))
+
+# Publish what tonight made, and ask Pages to rebuild with it. Until Dec 2026
+# this was a step Justin ran by hand, and nothing reminded him: descriptions
+# went unpublished from 10 Sep to 9 Nov and again from 9 Nov to 5 Dec, while
+# the page told readers that about 6,000 new records "could not be read".
+# Only after a night that installed a fresh hub-data release -- publishing
+# again on stale data adds nothing -- and each file only when the step that
+# makes it succeeded. The publish scripts take data/.ocr.lock themselves, so
+# this run lets go of it first. They refuse a file that loses records and read
+# the upload back, so a bad night cannot replace a good release.
+# NE_OCR_AUTO_PUBLISH=0 turns this off.
+publish_outputs() {
+    local first=0 code published=0
+    if [ "$SCOPE_CODE" -eq 0 ]; then
+        "$PUBLISH_SCOPE"
+        code=$?
+        if [ "$code" -eq 0 ]; then published=1; else first=$code; fi
+    else
+        echo "extract_scope exited $SCOPE_CODE; not publishing scope.jsonl"
+    fi
+    if [ "$SUMMARIES_CODE" -eq 0 ]; then
+        "$PUBLISH_SUMMARIES"
+        code=$?
+        if [ "$code" -eq 0 ]; then published=1; elif [ "$first" -eq 0 ]; then first=$code; fi
+    else
+        echo "summaries exited $SUMMARIES_CODE; not publishing ai_summaries.jsonl"
+    fi
+    if [ "$published" -eq 1 ]; then
+        gh workflow run pages.yml --repo "$REPO" --ref main
+        code=$?
+        if [ "$code" -ne 0 ] && [ "$first" -eq 0 ]; then first=$code; fi
+    fi
+    return "$first"
+}
+
+if [ "$AUTO_PUBLISH" = "1" ] && [ "$FETCH_CODE" -eq 0 ]; then
+    # 9>&-: let go of the lock, which the publish scripts take for themselves.
+    [ "$DRY_RUN" = "1" ] || exec 9>&-
+    run_step publish publish_outputs
+elif [ "$AUTO_PUBLISH" = "1" ]; then
+    echo "--- publish: skipped, tonight's hub-data release was not installed (fetch exit $FETCH_CODE) ---"
+fi
 
 write_status "$(date +%Y-%m-%dT%H:%M:%S%z)"
 echo "=== $(date) : done, exit $FIRST_FAIL (new OCR records $NEW_OCR, new summary records $NEW_SUMMARIES) ==="

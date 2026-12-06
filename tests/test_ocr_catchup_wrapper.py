@@ -54,6 +54,8 @@ exec "$FAKE_REAL_PYTHON" "$@"
 
 FAKE_GH = r"""#!/bin/bash
 echo "gh $*" >> "$FAKE_LOG"
+# The Pages dispatch after a publish: logged, and nothing else.
+if [ "$1" = "workflow" ]; then exit "${FAKE_GH_WORKFLOW_EXIT:-0}"; fi
 mode="${FAKE_GH_MODE:-ok}"
 # FAKE_GH_LATE=N: the first N calls answer as FAKE_GH_LATE_MODE (default: not
 # published yet), the way the nightly's release appears partway through a wait.
@@ -112,6 +114,21 @@ echo "serving"
 """
 
 
+# The two publish scripts: each records that it ran, checks that the wrapper let
+# go of the lock first (the real ones exit 75 otherwise), and exits as told.
+FAKE_PUBLISH = r"""#!/bin/bash
+echo "publish NAME" >> "$FAKE_LOG"
+"$FAKE_REAL_PYTHON" -c '
+import sys
+sys.path.insert(0, "scripts")
+import ocr_io
+with ocr_io.run_lock():
+    pass
+' || exit 75
+exit "${FAKE_PUBLISH_NAME_EXIT:-0}"
+"""
+
+
 # Run by the stand-in for the two steps that take the lock themselves, the way
 # they really run it (through caffeinate, where there is one): the step must get
 # the lock from the wrapper's inherited fd, and the wrapper must really hold it.
@@ -153,6 +170,8 @@ def job(tmp_path):
     executable(bindir / "ollama", FAKE_OLLAMA)
 
     (tmp_path / "probe.py").write_text(LOCK_PROBE)
+    executable(tmp_path / "publish_scope", FAKE_PUBLISH.replace("NAME", "scope"))
+    executable(tmp_path / "publish_summaries", FAKE_PUBLISH.replace("NAME", "summaries"))
 
     release = tmp_path / "release"
     release.mkdir()
@@ -178,6 +197,10 @@ def job(tmp_path):
         "FAKE_LOCK_PROBE": str(tmp_path / "probe.py"),
         # One try, no waiting, unless a test asks for the wait.
         "NE_OCR_HUB_WAIT": "0",
+        # No publish unless a test asks for it; those use the stand-ins below.
+        "NE_OCR_AUTO_PUBLISH": "0",
+        "NE_OCR_PUBLISH_SCOPE": str(tmp_path / "publish_scope"),
+        "NE_OCR_PUBLISH_SUMMARIES": str(tmp_path / "publish_summaries"),
     }
 
     def run(*args, **env):
@@ -461,3 +484,50 @@ def test_dry_run_runs_nothing(job):
     assert job.calls == []
     assert "--- ocr:" in out.stdout
     assert not (job.root / "logs" / "ocr_status.json").exists()
+
+
+def test_a_good_night_publishes_both_files_and_asks_pages_to_rebuild(job):
+    out = job.run(NE_OCR_AUTO_PUBLISH="1")
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert steps(job.status())["publish"] == 0
+    assert "publish scope" in job.calls and "publish summaries" in job.calls
+    dispatch = [c for c in job.calls if c.startswith("gh workflow run")]
+    assert dispatch == ["gh workflow run pages.yml --repo diepjustin/ne-contracts --ref main"]
+
+
+def test_publishing_is_on_unless_turned_off(job):
+    env = dict(job.env)
+    del env["NE_OCR_AUTO_PUBLISH"]
+    job.env.clear()
+    job.env.update(env)
+    out = job.run()
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert "publish scope" in job.calls
+
+
+def test_no_publish_when_tonights_release_was_not_installed(job):
+    out = job.run(NE_OCR_AUTO_PUBLISH="1", FAKE_GH_MODE="missing")
+    assert out.returncode == 3
+    assert "publish" not in steps(job.status())
+    assert not any(c.startswith("publish") or c.startswith("gh workflow") for c in job.calls)
+
+
+def test_a_failed_summaries_step_still_publishes_scope(job):
+    out = job.run(NE_OCR_AUTO_PUBLISH="1", FAKE_SUMMARY_EXIT="1")
+    assert out.returncode == 1
+    assert "publish scope" in job.calls and "publish summaries" not in job.calls
+    assert any(c.startswith("gh workflow run pages.yml") for c in job.calls)
+
+
+def test_a_refused_publish_fails_the_run_and_skips_the_dispatch(job):
+    out = job.run(NE_OCR_AUTO_PUBLISH="1", FAKE_PUBLISH_scope_EXIT="3",
+                  FAKE_PUBLISH_summaries_EXIT="3")
+    assert out.returncode == 3
+    assert steps(job.status())["publish"] == 3
+    assert not any(c.startswith("gh workflow") for c in job.calls)
+
+
+def test_a_dry_run_publishes_nothing(job):
+    out = job.run("--dry-run", NE_OCR_AUTO_PUBLISH="1")
+    assert out.returncode == 0
+    assert not any(c.startswith("publish") or c.startswith("gh workflow") for c in job.calls)

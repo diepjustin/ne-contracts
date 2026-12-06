@@ -11,8 +11,17 @@ on:
     # early Nov.
     - cron: '17 3 * * *'   # 10:17pm CDT / 9:17pm CST
     - cron: '47 4 * * *'   # backup: 11:47pm CDT / 10:47pm CST
+    # Both are now backups too. From mid-Nov 2026 GitHub started them 8-12 hours
+    # late, and on 1 and 2 Dec 17.6 and 22.8 hours late, so the 30 Nov night got
+    # no scrape. The night's first run now comes from the Mac at 10:20 pm Central
+    # (scripts/trigger_nightly.sh), as a dispatch with gated=true, which GitHub
+    # starts at once and which skips a finished night just as these do.
   workflow_dispatch:
     inputs:
+      gated:
+        description: 'Behave like the schedule: skip if tonight is already scraped. What the Mac trigger sends.'
+        type: boolean
+        default: false
       dry_run:
         description: 'Scrape and run the publish checks, but do not deploy.'
         type: boolean
@@ -70,6 +79,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
           DRY_RUN: ${{ github.event.inputs.dry_run }}
+          GATED: ${{ github.event.inputs.gated }}
         run: |
           # Idempotent, and never on the wall clock or on which cron entry
           # fired. A scheduled run proceeds unless every dataset already
@@ -87,7 +97,8 @@ jobs:
           # hour-equals-22 check before that silently no-oped whole nights.
           started=$(date -u +%Y-%m-%dT%H:%M:%S+00:00)
           proceed=true
-          if [ "$EVENT" = 'schedule' ]; then
+          missed=''
+          if [ "$EVENT" = 'schedule' ] || [ "$GATED" = 'true' ]; then
             gate="$RUNNER_TEMP/gate"
             mkdir -p "$gate"
             tag=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName \
@@ -97,6 +108,9 @@ jobs:
                  --pattern 'scrape_meta.json.gz' --dir "$gate" --clobber \
                && gunzip -f "$gate/scrape_meta.json.gz"; then
               echo "newest hub-data release: $tag"
+              # A whole night with no scrape is reported at the end of this run (see
+              # the last step), not here: this run still has tonight to scrape.
+              missed=$(python3 scripts/nightly_gate.py --missed --meta "$gate/scrape_meta.json" --now "$started") || true
               if python3 scripts/nightly_gate.py --meta "$gate/scrape_meta.json"; then
                 proceed=false
                 echo "Tonight is already complete; this entry is the backup. Skipping."
@@ -135,6 +149,8 @@ jobs:
           echo "deploy=$deploy" >> "$GITHUB_OUTPUT"
           echo "started=$started" >> "$GITHUB_OUTPUT"
           echo "night=$night" >> "$GITHUB_OUTPUT"
+          echo "missed=$missed" >> "$GITHUB_OUTPUT"
+          [ -z "$missed" ] || echo "$missed"
           echo "$EVENT -> proceed=$proceed publish=$publish deploy=$deploy (tonight began $night)"
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -525,11 +541,25 @@ jobs:
       # that way. This compares each stamp with the moment tonight began and fails, with
       # an ::error line per dataset, if any is older. The time goes through env, never
       # into the command line. See scripts/check_scrape_stamps.py.
+      #
+      # It also fails when the gate found a whole earlier night with no scrape at all
+      # (nightly_gate.py --missed): GitHub starting the cron so late that it counted as
+      # the next night. That happened to 30 Nov 2026 with every run green.
       - name: Check that every dataset finished tonight
         if: always() && steps.gate.outputs.proceed == 'true'
         env:
           NIGHT_STARTED: ${{ steps.gate.outputs.night }}
-        run: python3 scripts/check_scrape_stamps.py --since "$NIGHT_STARTED"
+          MISSED: ${{ steps.gate.outputs.missed }}
+        run: |
+          # A missed night always comes with proceed=true: tonight is not scraped yet.
+          code=0
+          python3 scripts/check_scrape_stamps.py --since "$NIGHT_STARTED" || code=$?
+          if [ -n "$MISSED" ]; then
+            # Through env and printf, never into the command: it quotes stamps.
+            printf '::error title=A night was never scraped::%s\n' "$MISSED"
+            code=1
+          fi
+          exit "$code"
 
   # The nightly used to dispatch pages.yml and never look back, so a Pages build
   # that failed left the site frozen while every nightly stayed green (sc-01). This

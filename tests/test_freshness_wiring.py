@@ -74,7 +74,8 @@ def test_the_check_is_the_last_step_and_runs_the_script():
     assert "Check that every dataset finished tonight" in last.splitlines()[0], (
         "the freshness check must stay the LAST step of daily.yml, so it can colour the run red "
         "without blocking anything; see scripts/check_scrape_stamps.py")
-    assert line_starting(last, "run:") == 'run: python3 scripts/check_scrape_stamps.py --since "$NIGHT_STARTED"'
+    assert 'python3 scripts/check_scrape_stamps.py --since "$NIGHT_STARTED" || code=$?' in last
+    assert last.rstrip().endswith('exit "$code"'), "the stamps' verdict must still decide the step"
 
 
 def test_it_comes_after_everything_it_must_not_block():

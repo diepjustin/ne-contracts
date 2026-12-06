@@ -71,7 +71,10 @@ def test_the_gate_never_looks_at_which_entry_fired():
 def test_the_gate_skips_only_a_scheduled_run_whose_night_is_complete():
     gate = code(step("Decide whether tonight still needs a scrape"))
     assert "proceed=true\n" in gate, "the default must be to run"
-    assert "if [ \"$EVENT\" = 'schedule' ]; then" in gate, "a manual dispatch always runs"
+    # A manual dispatch always runs, unless it asks to be gated like the schedule:
+    # the Mac's evening trigger (scripts/trigger_nightly.sh) does.
+    assert "if [ \"$EVENT\" = 'schedule' ] || [ \"$GATED\" = 'true' ]; then" in gate
+    assert "GATED: ${{ github.event.inputs.gated }}" in step("Decide whether tonight still needs a scrape")
     assert 'if python3 scripts/nightly_gate.py --meta "$gate/scrape_meta.json"; then' in gate
     assert gate.count("proceed=false") == 1
     assert "ne-contracts-hub-data-" in gate and "scrape_meta.json.gz" in gate
@@ -302,3 +305,12 @@ def test_accept_strays_runs_in_the_job_that_holds_the_data():
     assert "github.event_name == 'workflow_dispatch'" in accept
     for name in ("accept_strays_dataset", "accept_strays_entity"):
         assert "      %s:" % name in DAILY.split("\npermissions:", 1)[0]
+
+
+def test_a_whole_missed_night_is_reported_at_the_end_of_the_run():
+    gate = code(step("Decide whether tonight still needs a scrape"))
+    assert 'nightly_gate.py --missed --meta "$gate/scrape_meta.json" --now "$started") || true' in gate
+    assert 'echo "missed=$missed" >> "$GITHUB_OUTPUT"' in gate
+    last = step("Check that every dataset finished tonight")
+    assert "MISSED: ${{ steps.gate.outputs.missed }}" in last
+    assert "A night was never scraped" in last

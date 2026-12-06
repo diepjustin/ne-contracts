@@ -1514,11 +1514,14 @@ def dataset_breaker(known, vanished):
 # sparing the rest. "All but" because the withholding is not always total: on 6 Dec 2026 the
 # search listed 8 of the 3,812 Y3 records again and hid the other 3,804, and a rule that asked
 # for every record to vanish let the night go red again. The few still listed are judged as
-# usual; only the vanished ones are set aside. The entity has to go on listing something of
-# another type, so an entity that answers empty, or all but empty, is still refused
-# (refuse_flips), since that is the state failing, not withholding a type.
-WITHHELD_FLOOR = 20     # known-active records of a type, below which its vanishing can be real endings
-WITHHELD_SHARE = 0.95   # ...and at least this share of them gone from tonight's listing
+# usual; only the vanished ones are set aside. The entity's other types have to be intact --
+# WITHHELD_FLOOR or more of them known, no more than a tenth gone -- because a listing cut
+# short, or answering empty or all but empty, loses every type alike: that is the state
+# failing, not withholding a type, and refuse_flips still refuses it. (On 6 Dec HHS listed
+# 1,781 of its 1,795 other records.)
+WITHHELD_FLOOR = 20         # known-active records of a type, below which its vanishing can be real endings
+WITHHELD_SHARE = 0.95       # ...and at least this share of them gone from tonight's listing
+WITHHELD_REST_SHARE = 0.1   # the most of the entity's other records that may be gone
 
 
 def withheld_types(known, seen, doc_types):
@@ -1533,9 +1536,15 @@ def withheld_types(known, seen, doc_types):
     withheld = {}
     for t, urls in by_type.items():
         gone = urls - seen
-        if (t and len(urls) >= WITHHELD_FLOOR and len(gone) >= len(urls) * WITHHELD_SHARE
-                and seen - urls):
+        if t and len(urls) >= WITHHELD_FLOOR and len(gone) >= len(urls) * WITHHELD_SHARE:
             withheld[t] = gone
+    if not withheld:
+        return {}
+    # The rest of the entity has to be intact: a listing cut short, or answering all but
+    # empty, loses every type alike, and is refused rather than stamped.
+    rest = known - set().union(*(by_type[t] for t in withheld))
+    if len(rest) < WITHHELD_FLOOR or len(rest - seen) > len(rest) * WITHHELD_REST_SHARE:
+        return {}
     return withheld
 
 

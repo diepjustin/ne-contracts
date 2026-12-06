@@ -184,3 +184,16 @@ def test_the_annotation_is_one_line_however_many_the_error_has(tmp_path, capsys)
     scrape.set_aside_unreadable(str(path), "first line\nsecond line")
     [warning] = capsys.readouterr().out.splitlines()
     assert warning.startswith("::warning") and "first line second line" in warning
+
+
+def test_every_document_type_maps_to_one_of_the_two_categories():
+    # A typo such as "Purchase order" would split a type's rows out of the
+    # Purchase Order total with every check green (audit G3, Nov 2026).
+    import json
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                        "scripts", "type_groups.json")
+    with open(path, encoding="utf-8") as f:
+        mapping = {k: v for k, v in json.load(f).items() if not k.startswith("_")}
+    assert mapping, "type_groups.json is empty"
+    bad = {k: v for k, v in mapping.items() if v not in ("Contract", "Purchase Order")}
+    assert not bad, bad

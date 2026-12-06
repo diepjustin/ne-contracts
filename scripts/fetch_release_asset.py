@@ -143,6 +143,12 @@ def main(argv=None, sleep=time.sleep, now=None):
 
             age = age_days(asset, now)
             print(f"{name}: downloaded from {tag} (updated {asset['updated_at']}, {age:.1f} days ago)")
+            # When the asset was published, for the build: scope.jsonl.gz leaves
+            # scope.jsonl.updated, which build_site.py turns into the page's
+            # "descriptions last added on" date.
+            stem = name[:-3] if name.endswith(".gz") else name
+            with open(os.path.join(args.dir, stem + ".updated"), "w", encoding="utf-8") as f:
+                f.write(str(asset["updated_at"]) + "\n")
             if args.max_age_days and age > args.max_age_days:
                 print(f"::warning title=Stale release asset::{name} on {tag} was last updated "
                       f"{asset['updated_at']}, {age:.0f} days ago (over {args.max_age_days:g}); "

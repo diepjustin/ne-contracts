@@ -167,7 +167,9 @@ def type_groups(codes):
 
     unknown = [c for c in codes if c not in mapping]
     if unknown:
-        print(f"warning: no group for document type(s) {unknown} — "
+        # An annotation, not a plain line: P4 sat unmapped for about seven weeks in
+        # 2026 with the warning buried in the Pages log (audit G3).
+        print(f"::warning title=Unmapped document type::no group for document type(s) {unknown} — "
               f"add them to scripts/type_groups.json; they will filter under their raw code")
     return [mapping.get(c, c) for c in codes]
 
@@ -761,6 +763,7 @@ def main():
     descriptions, desc_sources, desc_documents = load_descriptions(view_tokens)
     meta["descCount"] = len(descriptions)
     meta["descBytes"] = sum(len(d) for d in descriptions.values())
+    add_desc_as_of(meta)
     add_source_meta(meta, desc_sources)
 
     ai_summaries, ai_sources, ai_documents = load_ai_summaries(
@@ -919,6 +922,7 @@ def add_descriptions_to_build():
 
     meta["descCount"] = len(descriptions)
     meta["descBytes"] = sum(len(d) for d in descriptions.values())
+    add_desc_as_of(meta)
     add_source_meta(meta, desc_sources)
     write_search_index(outdir, descriptions, meta)
     write_vendor_groups(outdir, vendors, columns, meta)
@@ -1222,6 +1226,27 @@ DESC_SOURCE_LABELS = {
     "contract_description": "The Department of Transportation's contract description and project location",
     "unknown": "",
 }
+
+
+def add_desc_as_of(meta, path=None):
+    """meta["descAsOf"]: the day scope.jsonl was published, when the build knows it.
+
+    pages.yml fetches scope.jsonl with fetch_release_asset.py, which leaves the asset's
+    updated_at beside it as scope.jsonl.updated. The page uses it to tell a document
+    nobody has tried to read yet from one that could not be read: until Dec 2026 it
+    called about 6,000 new records' documents unreadable while the descriptions were
+    simply 26 days old (audit F2). Absent on a local build: the page then says what it
+    always said.
+    """
+    path = path or SCOPE_JSONL + ".updated"
+    try:
+        with open(path, encoding="utf-8") as f:
+            raw = f.read().strip()
+        day = datetime.date.fromisoformat(raw[:10])
+    except (OSError, ValueError):
+        meta.pop("descAsOf", None)
+        return
+    meta["descAsOf"] = day.isoformat()
 
 
 def add_source_meta(meta, desc_sources):

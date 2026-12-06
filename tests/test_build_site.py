@@ -986,3 +986,23 @@ def test_a_failed_manifest_write_leaves_the_old_one(tmp_path, monkeypatch):
         build_site.write_manifest("new")
     assert json.loads((tmp_path / "manifest.json").read_text())["buildId"] == "old"
     assert os.listdir(tmp_path / "d") == []
+
+
+def test_desc_as_of_comes_from_the_fetched_assets_publish_time(tmp_path):
+    import build_site
+    meta = {}
+    path = tmp_path / "scope.jsonl.updated"
+    path.write_text("2026-11-09T17:29:35Z\n")
+    build_site.add_desc_as_of(meta, str(path))
+    assert meta["descAsOf"] == "2026-11-09"
+
+
+def test_desc_as_of_is_absent_without_the_file_or_with_a_bad_one(tmp_path):
+    import build_site
+    meta = {"descAsOf": "stale"}
+    build_site.add_desc_as_of(meta, str(tmp_path / "absent"))
+    assert "descAsOf" not in meta
+    bad = tmp_path / "bad"
+    bad.write_text("not a date")
+    build_site.add_desc_as_of(meta, str(bad))
+    assert "descAsOf" not in meta

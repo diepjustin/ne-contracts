@@ -16,7 +16,12 @@
     "published key.",
     "",
     "P4 was added on 5 Nov 2026: one record (116307, a statewide Tyler Technologies agreement),",
-    "whose detail page carries the same 'Contracts' heading as a type 01 page."
+    "whose detail page carries the same 'Contracts' heading as a type 01 page.",
+    "",
+    "ZG was added on 6 Dec 2026: one record (1369539, Correctional Services, JAG Textile,",
+    "$4,720). Its heading was not sampled, since the state site cannot be reached from where",
+    "this was done; it is grouped with ZP, Z8 and ZO, the purchase-order types that share its",
+    "7-digit 13xxxxx numbering. Check its detail page and correct this if it says 'Contracts'."
   ],
 
   "CN": "Contract",
@@ -55,5 +60,6 @@
   "Z8": "Purchase Order",
   "Z9": "Purchase Order",
   "ZO": "Purchase Order",
+  "ZG": "Purchase Order",
   "ZP": "Purchase Order"
 }

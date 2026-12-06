@@ -1,7 +1,9 @@
-# Weekly update PRs for the two things this repository pins: the GitHub Actions in
+# Weekly update PRs for the three things this repository pins: the GitHub Actions in
 # .github/workflows (pinned by commit SHA, with the version in a trailing comment that
 # Dependabot keeps in step) and the Python packages in requirements.txt and
-# requirements-ocr.txt. Every PR it opens runs ci.yml, but CI installs only
+# requirements-ocr.txt, and the Node tools in tools/package.json and its lockfile.
+# A requirements.txt bump also needs requirements.lock regenerated before it can
+# merge (tests/test_requirements_lock.py says so, with the command). Every PR it opens runs ci.yml, but CI installs only
 # requirements.txt: a green check on a requirements-ocr.txt bump tests nothing, and it
 # needs a run on the Mac before it merges.
 version: 2
@@ -28,3 +30,12 @@ updates:
       # Quartz still at 12.2.2.
       pyobjc:
         patterns: ["pyobjc*"]
+  # eslint, Playwright and axe-core for scripts/lint_page.py and check_page.cjs, which CI
+  # and pages.yml install with `npm ci --prefix tools` (audit X1, X4).
+  - package-ecosystem: npm
+    directory: /tools
+    schedule:
+      interval: weekly
+    groups:
+      tools:
+        patterns: ["*"]

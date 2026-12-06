@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-Pju4jxPlZ2RLXAEF3w6I2wBXwls+VOXx2anV9Db2W4o='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-P8kTV5fRECsLGkV3wi8U7ZBEOhlATHxiSJY/3vdXaVA='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Nebraska State Contracts &amp; Purchase Orders</title>
 <meta name="description" content="Searchable database of Nebraska state agency and university contracts and purchase orders from the Nebraska State Contracts Database.">
@@ -660,7 +660,7 @@
   Public records from the Nebraska Department of Administrative Services, published under
   <a href="https://nebraskalegislature.gov/laws/statutes.php?statute=84-602.04" target="_blank" rel="noopener">Neb. Rev. Stat. § 84-602.04</a>.
   Amounts are as the state recorded them. Active records are re-read nightly, so an amendment
-  shows up the night it appears; an expired record keeps the values it had when last collected. <a href="https://github.com/diepjustin/ne-contracts/blob/main/README.md#caveats-worth-knowing-before-you-quote-it" target="_blank" rel="noopener">What is in this data, and what is not</a>.
+  shows up the night it appears; an expired record keeps the values it had when last collected. <a href="https://github.com/diepjustin/ne-contracts/blob/main/docs/DATA.md#caveats-worth-knowing-before-you-quote-it" target="_blank" rel="noopener">What is in this data, and what is not</a>.
 </footer>
 
 <script>
@@ -2191,7 +2191,7 @@
   // the 118,843 blanks and false for the other 29,663 -- documents with a
   // perfectly good text layer that our own parsers failed to read. Guessing a
   // cause put a wrong statement under a quarter of them; the honest sentence
-  // is shorter anyway. See README.md, "Things that bit us".
+  // is shorter anyway. See docs/HISTORY.md.
   function whyBlank(id) {
     if (!viewPresent[id]) return "The state publishes no document for this record.";
     // Descriptions come from a job that runs apart from the nightly scrape, so

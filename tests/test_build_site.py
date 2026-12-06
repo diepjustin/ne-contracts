@@ -1052,3 +1052,15 @@ def test_a_link_to_a_document_the_state_withdrew_is_not_published(monkeypatch, t
 
     assert [r[9] for r in payload["rows"]] == ["", "t2"]
     assert "withdrawn docs: 1 row(s)" in capsys.readouterr().out
+
+
+def test_a_fresh_build_describes_every_row_sharing_a_view_url(monkeypatch, tmp_path):
+    """B3: two rows share a View URL. A fresh build used to describe only the row the
+    token was indexed under, so the other's description existed only when a previous
+    build carried it. Both get it now; only one claims the document."""
+    shared = _tok(7)
+    descriptions, _sources, documents = _carry(
+        monkeypatch, tmp_path, [shared, shared], [],
+        [{"tok": shared, "doc": "D", "source": "cover_sheet", "description": "Road salt"}])
+    assert descriptions == {0: b"Road salt", 1: b"Road salt"}
+    assert sorted(documents.values()) == sorted([0, NO_DOCUMENT])

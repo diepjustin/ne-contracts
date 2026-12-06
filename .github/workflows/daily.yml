@@ -175,7 +175,7 @@ jobs:
 
       - name: Install dependencies
         if: steps.gate.outputs.proceed == 'true'
-        run: pip install -r requirements.txt
+        run: pip install --require-hashes -r requirements.lock
 
       # Before the scrape, not beside the build: these are pure-function tests
       # over the format and the parsers, they need no network and no data/, and

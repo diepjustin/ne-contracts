@@ -475,7 +475,7 @@ def test_a_document_with_no_services_clause_is_left_undescribed():
 # Labels are emitted as one run and values as another, so the description sits
 # dozens of lines from its own label and only its position identifies it. Each
 # test below is a failure mode found by checking 100 real documents against
-# their PDF's own geometry -- see README.md, "Descriptions".
+# their PDF's own geometry -- see docs/DATA.md, "Descriptions".
 
 FORM_LABELS_BLOCK = """UNIVERSITY OF NEBRASKA
 CONTRACT COVER SHEET

@@ -4,7 +4,7 @@ Protection on main requires a check named "build" and, until ci.yml, the only jo
 name was pages.yml's, which runs on a push to main -- after a change has landed. No pull
 request could ever satisfy it, so PR #1 sat BLOCKED with no checks at all, and nothing tested
 a change before it merged. These read the workflows as text, because PyYAML is not in
-requirements.txt, and pin the three things that make the check producible and safe: the
+requirements.lock, and pin the three things that make the check producible and safe: the
 trigger, the job id, and that a PR run cannot publish or touch a secret.
 """
 
@@ -79,8 +79,10 @@ def test_the_only_cache_it_touches_it_restores():
 
 def test_it_runs_the_tests_the_page_lint_and_the_page_check_the_publish_job_runs():
     pages = "\n".join(code_lines(workflow("pages.yml")))
-    for command in ("python3 -m pytest tests/ -q", "python3 scripts/lint_page.py", "pip install -r requirements.txt",
-                    "playwright@1.63.0 axe-core@4.10.2", 'playwright" install --with-deps chromium'):
+    for command in ("python3 -m pytest tests/ -q", "python3 scripts/lint_page.py",
+                    "pip install --require-hashes -r requirements.lock",
+                    "npm ci --prefix tools --no-audit --no-fund",
+                    "tools/node_modules/.bin/playwright install --with-deps chromium"):
         assert command in CI and command in pages, command
     assert 'node scripts/check_page.cjs _site' in pages
     assert 'node scripts/check_page.cjs .' in CI

@@ -4,8 +4,9 @@
 The page is one self-contained file by design, so there is no .js for eslint to
 read. This cuts the script out into .lint/, keeping every line at the line
 number it has in index.html so a report points at the real file, and runs
-eslint over it through npx -- no package.json, no lockfile, no node_modules in
-the repo.
+eslint over it: the one `npm ci --prefix tools` installs from tools/package-lock.json,
+every transitive package pinned by hash (audit X1), or, where that has not been run,
+through npx at the same version.
 
     python3 scripts/lint_page.py            # lint, exit non-zero on any problem
 
@@ -65,8 +66,21 @@ def as_padded_js(html):
     return "\n".join(lines) + "\n"
 
 
+LOCKED_ESLINT = os.path.join(ROOT, "tools", "node_modules", ".bin", "eslint")
+
+
+def eslint_command():
+    """The locked install when there is one, else npx at the pinned version, else None."""
+    if os.path.exists(LOCKED_ESLINT):
+        return [LOCKED_ESLINT]
+    if shutil.which("npx") is not None:
+        return ["npx", "--yes", ESLINT]
+    return None
+
+
 def main():
-    if shutil.which("npx") is None:
+    eslint = eslint_command()
+    if eslint is None:
         print("lint_page: npx not found -- install Node to lint the page", file=sys.stderr)
         return 2
 
@@ -79,7 +93,7 @@ def main():
         fh.write(as_padded_js(html))
 
     proc = subprocess.run(
-        ["npx", "--yes", ESLINT, "--no-config-lookup", "-c", CONFIG,
+        eslint + ["--no-config-lookup", "-c", CONFIG,
          "--format", "json", target],
         cwd=ROOT, capture_output=True, text=True,
     )

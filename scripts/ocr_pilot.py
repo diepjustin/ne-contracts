@@ -7,7 +7,7 @@ separate and much heavier job, and the right first step before committing to it
 was to run a small known sample through a candidate engine and measure, on real
 documents, whether the result is worth having -- not generic OCR accuracy, but
 whether extract_scope.describe() (the same parser the whole site relies on) can
-find a description in what comes back. README.md's "Generated and OCR'd content"
+find a description in what comes back. docs/DATA.md's "Generated and OCR'd content"
 section says what the full run has since become and what it feeds.
 
 This pulls a fixed-seed sample of already-classified "scanned" documents,

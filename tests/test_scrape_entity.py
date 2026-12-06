@@ -463,9 +463,22 @@ def test_a_torn_csv_tail_is_cut_before_the_next_record_is_appended(daily, search
     assert stamp_written(daily.tmp)
 
 
-def test_both_entry_points_repair_the_tail_before_they_append():
-    """The wiring, pinned at the source: --daily and the full scrape both append."""
-    import inspect
+@pytest.mark.parametrize("argv", [["contract", "--daily"], ["contract"],
+                                  ["contract", "--sweep-expired"]])
+def test_every_entry_point_that_appends_repairs_the_tail_first(monkeypatch, tmp_path, argv):
+    """--daily, the full scrape and the sweep all append to the CSV, so each repairs its
+    tail before anything else touches it. Run, not read from the source (audit T3)."""
+    class Repaired(Exception):
+        pass
 
-    assert "repair_csv_tail(output_csv)" in inspect.getsource(scrape.run_daily)
-    assert "repair_csv_tail(output_csv)" in inspect.getsource(scrape.main)
+    def repair(path):
+        raise Repaired(path)
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(scrape, "repair_csv_tail", repair)
+    monkeypatch.setattr(scrape, "document_service_healthy", lambda: True)
+    monkeypatch.setattr(scrape, "build_session", lambda: None)
+    monkeypatch.setattr(sys, "argv", ["scrape.py", *argv])
+    with pytest.raises(Repaired) as raised:
+        scrape.main()
+    assert str(raised.value) == scrape.DATASETS["contract"][2]

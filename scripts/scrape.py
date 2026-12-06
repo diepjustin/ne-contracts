@@ -214,8 +214,7 @@ def parse_documents(html):
 def get_documents(detail_url):
     """Fetch a record's detail page and return every document it offers.
 
-    Three outcomes, deliberately distinct -- see README.md, "Things that bit
-    us". Collapsing the last two is what made the 17 Aug 2026 outage dangerous:
+    Three outcomes, deliberately distinct -- see docs/HISTORY.md. Collapsing the last two is what made the 17 Aug 2026 outage dangerous:
     the state stopped offering documents, and an empty answer would have been
     written as though those records simply had no file attached.
 

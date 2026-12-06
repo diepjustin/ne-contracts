@@ -106,3 +106,6 @@ venv/
 
 # Python bytecode from running the scripts or the tests.
 __pycache__/
+
+# The Node tools, installed from tools/package-lock.json with `npm ci --prefix tools`.
+tools/node_modules/

@@ -9,7 +9,7 @@ underneath the bar. Nothing failed: the data was right, the selftest
 passed, and at desktop widths the page looked exactly as designed.
 
 There is no browser in this suite, so this cannot prove what a phone shows;
-the browser measurements in README.md "Things that bit us" are that proof.
+the browser measurements in docs/HISTORY.md are that proof.
 What it can do is evaluate the page's own stylesheet the way the cascade does
 for a given viewport, and refuse a change that puts the sticky bar back on a
 phone or takes it away from the desktop it was designed for.

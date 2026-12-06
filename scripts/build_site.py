@@ -65,7 +65,7 @@ OUT_JSON = os.path.join(OUT_DIR, "data.json")
 DETAIL_BASE = "https://statecontracts.nebraska.gov/Search/SearchDocuments"
 VIEW_BASE = "https://statecontracts.nebraska.gov/Search/ViewDocument?D="
 
-DOCUMENTS_JSONL = os.path.join(ROOT, "data", "documents.jsonl")
+DOCUMENTS_JSONL = None   # data/documents.jsonl under ROOT, read when called
 
 
 def withdrawn_documents(path=None):
@@ -78,7 +78,7 @@ def withdrawn_documents(path=None):
     record page and says it publishes none, which is what the state shows now. The CSV is
     left as it was scraped.
     """
-    path = path or DOCUMENTS_JSONL
+    path = path or DOCUMENTS_JSONL or os.path.join(ROOT, "data", "documents.jsonl")
     if not os.path.exists(path):
         return set()
     sys.path.insert(0, os.path.join(ROOT, "scripts"))
@@ -727,8 +727,11 @@ def main():
         },
         "vendors": [name for name, _ in sorted(vendors.items(), key=lambda kv: kv[1])],
         "vtok": [vendor_tokens.get(i, "") for i in range(len(vendors))],
-        "rows": build_rows(columns, docs, dn_tokens, view_tokens),
     }
+    # The legacy row list is ~250 MB and 15 s at 766k rows, and only --emit-json uses it
+    # (audit B4); the binary payload is written from the columns.
+    if args.emit_json:
+        payload["rows"] = build_rows(columns, docs, dn_tokens, view_tokens)
 
     orig = sum(os.path.getsize(p) for p in DATA.values())
     if duplicates:
@@ -1448,6 +1451,10 @@ def load_descriptions(view_tokens, carry=True):
         return 0 if is_primary else 1 + position
 
     where = document_positions(view_tokens)
+    rows_of = collections.defaultdict(list)
+    for i, token in enumerate(view_tokens):
+        if token:
+            rows_of[token].append(i)
     # A carried row is placed and ranked by looking its source document up in
     # today's list, exactly as the scope.jsonl record that first described it
     # was -- so the rules below treat it as that record: the same document read
@@ -1485,22 +1492,31 @@ def load_descriptions(view_tokens, carry=True):
                 continue
             row, position, is_primary = found
             here = rank(is_primary, position)
-            # Strictly better wins; equal rank lets scope.jsonl overlay what was
-            # carried forward, which is the same document read more recently.
-            if row in best and best[row] < here:
-                continue
-            if row not in descriptions:
-                added += 1
-            descriptions[row] = record["description"].encode("utf-8")
             source = record.get("source") or ""
             if source and source not in DESC_SOURCE_CODE:
                 # A parser this build has never heard of. Publishing it as 0
                 # would say the row has no description while its text sits in
                 # the block beside it, so it is named "unknown" and counted.
                 unnamed[source] += 1
-            sources[row] = DESC_SOURCE_CODE.get(source, DESC_SOURCE_CODE["unknown"])
-            documents[row] = position
-            best[row] = here
+            # A View URL several rows share -- one record under two vendor names, or
+            # listed twice -- is described on all of them. document_positions keeps one
+            # row per token, so the others had a description only when the previous
+            # build carried one forward: 18 rows appeared or vanished with the cache
+            # (audit B3). A document other than the rows' own reaches only the row its
+            # record was filed under, as before.
+            for target in (rows_of.get(record["tok"], [row]) if is_primary else [row]):
+                # Strictly better wins; equal rank lets scope.jsonl overlay what was
+                # carried forward, which is the same document read more recently.
+                if target in best and best[target] < here:
+                    continue
+                if target not in descriptions:
+                    added += 1
+                descriptions[target] = record["description"].encode("utf-8")
+                sources[target] = DESC_SOURCE_CODE.get(source, DESC_SOURCE_CODE["unknown"])
+                # Only the row the document is filed under claims it: a sibling's own
+                # record may list it elsewhere or not at all (see the carry above).
+                documents[target] = position if target == row else ne_format.DESC_DOC_UNKNOWN
+                best[target] = here
 
     # Counted over what is published, carried or not. It used to count only
     # rows new to this build, so a carried build printed nothing here -- and

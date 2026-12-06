@@ -1006,3 +1006,34 @@ def test_desc_as_of_is_absent_without_the_file_or_with_a_bad_one(tmp_path):
     bad.write_text("not a date")
     build_site.add_desc_as_of(meta, str(bad))
     assert "descAsOf" not in meta
+
+
+def _renamed(row, vendor, token, begin=None):
+    out = list(row)
+    out[4] = vendor
+    out[9] = out[9].replace("V=v1", f"V={token}")
+    if begin:
+        out[6] = begin
+    return out
+
+
+def test_an_expired_copy_under_an_older_vendor_name_is_dropped(monkeypatch, tmp_path, capsys):
+    """96329 at Health and Human Services: ST. MARY'S COMMUNITY HOSPITAL Expired beside
+    CHI HEALTH ST MARYS Active, one record under two vendor tokens (audit S1)."""
+    payload = _build(monkeypatch, tmp_path, [
+        _renamed(_row("96329", "Expired", "$2,045.00", "dn1"), "ST. MARY'S COMMUNITY HOSPITAL", "old"),
+        _renamed(_row("96329", "Active", "$2,045.00", "dn1"), "CHI HEALTH ST MARYS", "new"),
+    ])
+    assert payload["meta"]["count"] == 1
+    assert "renamed copies: 1 dropped, $2,045.00" in capsys.readouterr().out
+
+
+def test_a_reused_key_with_another_begin_date_is_two_records(monkeypatch, tmp_path):
+    """PRO-SERVICE-000: one key, two vendors, two date ranges. Both stay."""
+    payload = _build(monkeypatch, tmp_path, [
+        _renamed(_row("PRO-SERVICE-000", "Expired", "$1,426,190.00", "dn1"), "CHEM-AQUA INC", "a",
+                 begin="10/01/2022"),
+        _renamed(_row("PRO-SERVICE-000", "Active", "$562,500.00", "dn1"), "COMMONWEALTH ELEC", "b",
+                 begin="02/01/2023"),
+    ])
+    assert payload["meta"]["count"] == 2

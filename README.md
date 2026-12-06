@@ -720,7 +720,11 @@ entity has been judged (an entity refused or unfinished keeps its rows and is re
 next run). Until late Oct 2026 the row was left alone, so the site kept the amount of the
 last full scrape and the same move was logged again every night against a baseline that
 never changed. The entry is logged just before the rewrite, so a kill between the two logs
-it again the next night, which folding on `key` absorbs. At most 2,000 amended rows are
+it again the next night; `scripts/compact_changes.py`, run every night, drops such a repeat
+(an entry whose key's previous entry made the same move) and names each change's agency as
+the CSVs do. Read the log line by line: each line is one change, in the order seen. Do not
+fold it on `key` — that keeps only the last change to each field. (Until Dec 2026 the log
+held 28,424 repeats among 32,262 lines, and its agency names were the search grid's.) At most 2,000 amended rows are
 rewritten a night (`AMEND_LIMIT`), so the first run after this change, which owed every
 amendment since the Aug 2026 full scrape, spreads them over a few nights. A record whose
 detail page cannot be read keeps its row, unlogged, until a night it can.

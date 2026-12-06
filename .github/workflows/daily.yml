@@ -65,7 +65,7 @@ jobs:
       contents: write   # gh release create/upload/delete, and deleting orphaned hub-data tags;
                         # this job no longer commits to the tree
       actions: write    # gh cache delete, and gh workflow run pages.yml
-    timeout-minutes: 200
+    timeout-minutes: 215
     outputs:
       dispatched_at: ${{ steps.dispatch.outputs.dispatched_at }}
     env:
@@ -274,11 +274,30 @@ jobs:
           SINCE: ${{ github.event.inputs.sweep_since }}
         run: python3 scripts/scrape.py purchase-order --sweep-expired ${SINCE:+"$SINCE"} --hours 0.25
 
+      # The same for state records (audit D3: small POs that open and close between nights),
+      # and it corrects ended records --daily left on the 01/01/2099 placeholder and their
+      # last Active amount (D2). New in Dec 2026 and not yet seen against the live state
+      # site, so a failure here -- above all the sweep refusing an order it cannot trust --
+      # is a warning, not a red run, until a few nights show the state grid honours the
+      # sort. A sweep_since catch-up gets an hour (a dispatch whose datasets are already
+      # stamped tonight spends nothing on the scrape steps); 2026-01-01 reaches 2,658 of the
+      # 3,005 placeholder rows of 5 Dec 2026, and a run cut short is simply run again.
+      - name: Sweep newly Expired state records
+        id: sweep_state
+        if: steps.gate.outputs.proceed == 'true'
+        continue-on-error: true
+        env:
+          SINCE: ${{ github.event.inputs.sweep_since }}
+        run: |
+          hours=0.25
+          if [ -n "$SINCE" ]; then hours=1; fi
+          python3 scripts/scrape.py state --sweep-expired ${SINCE:+"$SINCE"} --hours "$hours"
+
       # One more pass for any dataset the steps above left unfinished, after the sweep has
       # given the state six or so minutes. --daily keeps the entities it finished today in its
       # progress file, so this re-reads only the ones it refused or did not reach. "Today" is
-      # the runner's UTC date: a manual run that crosses 00:00 UTC (6 pm CST) starts the
-      # dataset over here, and a scheduled run, which starts after 03:17 UTC, never does. On 7 Nov
+      # the night that began at 6 pm Central (nightly_gate.py), so a run late enough to
+      # cross into the next afternoon still resumes rather than starting over. On 7 Nov
       # 2026 the state answered empty for Chadron State College's 225 active contracts, the
       # scraper rightly refused to expire them, and the run went red; the backup entry read
       # Chadron normally 80 minutes later, in 5 seconds. This catches that in the same run.
@@ -307,6 +326,26 @@ jobs:
       # survives if the save happens afterwards. With the save first, the report
       # accumulated forever and one bad day would have blocked every future
       # publish permanently.
+
+      # The state often attaches a record's document days after it first lists it, and
+      # --daily asks only the night it appears (audit D1). This asks again for recent Active
+      # records with none, at most 400 a dataset a night, the ones asked longest ago first.
+      # It only fills View URLs, so a failure is a warning and holds nothing back.
+      - name: Ask again for documents attached late
+        if: steps.gate.outputs.proceed == 'true'
+        continue-on-error: true
+        run: |
+          for dataset in state contract purchase-order; do
+            python3 scripts/scrape.py "$dataset" --recheck-documents \
+              || echo "::warning title=Document re-check failed::$dataset: see this step."
+          done
+
+      # One line per real change in changes.jsonl, and each change's agency named as the
+      # CSVs name it (audit D4, S4). A log already compact is left as it is.
+      - name: Compact the change log
+        if: steps.gate.outputs.proceed == 'true'
+        continue-on-error: true
+        run: python3 scripts/compact_changes.py
 
       - name: Check entity list drift
         if: steps.gate.outputs.publish == 'true'
@@ -582,6 +621,10 @@ jobs:
         run: |
           echo "::error title=Expired sweep failed::The Expired purchase-order sweep failed; see its step. The rest of tonight's data was published."
           exit 1
+
+      - name: Report a failed state Expired sweep
+        if: always() && steps.sweep_state.outcome == 'failure'
+        run: echo "::warning title=State Expired sweep failed::The Expired state sweep failed; see its step. If it says the order cannot be trusted, the state grid does not sort as the sweep expects -- take the step out. The rest of tonight's data was published."
 
       # Last, after the deploy dispatch, the cache save, the release and its prune, so it
       # can colour the run red without blocking any of them. scrape.py stamps a dataset

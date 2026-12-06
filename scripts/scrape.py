@@ -1045,12 +1045,15 @@ def load_known_active(csv_path, doc_types=None):
     return known, baseline
 
 
-def field_changes(record, baseline):
+def field_changes(record, baseline, entity=None):
     """One changes.jsonl entry per watched field of `record` that differs from `baseline`.
 
     Empty for a record the baseline does not hold: that one is new, not amended.
+    `entity` is the canonical name the CSVs use. The search grid's own spelling, which
+    record["entity_name"] holds, joins to the CSVs for only about 15% of changes (audit S4).
     """
-    was = baseline.get(record["detail_url"])
+    # A record the state renamed is listed under a new URL; its baseline is the old one's.
+    was = baseline.get(record.get("renamed_from") or record["detail_url"])
     if was is None:
         return []
 
@@ -1062,25 +1065,59 @@ def field_changes(record, baseline):
                 "key": f"{record['detail_url']}|{label}",
                 "doc": record["doc_number"],
                 "type": record["doc_type"],
-                "entity": record["entity_name"],
+                "entity": entity or record["entity_name"],
                 "field": label,
                 "from": before,
                 "to": now,
                 "seen": datetime.date.today().isoformat(),
                 "detail_url": record["detail_url"],
             })
+            if record.get("renamed_from"):
+                changes[-1]["was_detail_url"] = record["renamed_from"]
     return changes
 
 
-def record_changes(record, baseline, out_path=CHANGES_JSONL):
+def find_renames(known, seen, listed, baseline):
+    """{old Active URL: tonight's record} for records the state now shows under a new vendor.
+
+    The vendor is in the Detail URL's V= token (see record_identity.py), so a renamed
+    record is listed under a URL the CSV has never held while its old URL goes unlisted.
+    Until Dec 2026 that expired the old row and appended a new one: two rows, one falsely
+    Expired, and no vendor change logged (audit S1). Now the pair is an amendment of the
+    old row. Only an unambiguous pair counts: exactly one old URL gone and one new URL
+    listed under the same key, with the same Begin Date, since the state reuses a few keys
+    for different contracts. Anything else is left to the usual flip and append.
+
+    `listed` is {url: record} for tonight's records the CSV does not hold as Active.
+    """
+    from record_identity import record_key
+    gone = collections.defaultdict(list)
+    for url in known - seen:
+        gone[record_key(url)].append(url)
+    if not gone:
+        return {}
+    new = collections.defaultdict(list)
+    for url, record in listed.items():
+        if url not in known and record_key(url) in gone:
+            new[record_key(url)].append(record)
+    renames = {}
+    for key, records in new.items():
+        olds = gone[key]
+        if len(olds) == 1 and len(records) == 1 and baseline.get(olds[0], ("",) * 3)[2] == records[0]["begin_date"]:
+            renames[olds[0]] = dict(records[0], renamed_from=olds[0])
+    return renames
+
+
+def record_changes(record, baseline, out_path=CHANGES_JSONL, entity=None):
     """Append one entry per watched field that moved. Returns how many.
 
-    Append-only with last-entry-wins, the same shape as data/doc_text.jsonl --
-    so read it by folding on `key` and keeping the last entry, never by
-    counting lines. Each entry stands alone: the document it describes, the
+    Append-only, one line per change in the order seen. A kill between logging
+    and the rewrite logs a change twice; scripts/compact_changes.py drops the
+    repeat each night. Never fold it on `key`: that keeps only the last change
+    to each field. Each entry stands alone: the document it describes, the
     field, both values, and the date it was observed.
     """
-    changes = field_changes(record, baseline)
+    changes = field_changes(record, baseline, entity)
     if not changes:
         return 0
 
@@ -1683,14 +1720,18 @@ def run_daily(args):
         seen_types = set()
         returned = {}   # detail_url -> record, for listed records the CSV holds only as Expired
         changed = {}    # detail_url -> record, for known records listed with new values
+        unknown = {}    # detail_url -> record, for listed records the CSV holds in no status
         rows = HeldRows()
         documents = []
 
-        def note_seen(record, _seen=seen, _types=seen_types, _returned=returned, _changed=changed):
+        def note_seen(record, _seen=seen, _types=seen_types, _returned=returned, _changed=changed,
+                      _known=known, _unknown=unknown):
             _seen.add(record["detail_url"])
             _types.add(record["doc_type"])
             if document_key(record["detail_url"]) in expired_only:
                 _returned[record["detail_url"]] = record
+            elif record["detail_url"] not in _known:
+                _unknown[record["detail_url"]] = record
             elif field_changes(record, baseline):
                 _changed[record["detail_url"]] = record
 
@@ -1726,6 +1767,21 @@ def run_daily(args):
                   "as Active, as last listed, rather than expiring them; the rest of the entity is "
                   "judged as usual. If the state has really ended them, they need a full re-scrape.")
             known = known - set().union(*withheld.values())
+
+        renamed = find_renames(known, seen, unknown, baseline)
+        if renamed:
+            # Each is the old row amended, not a record ended beside a new one: the new URL
+            # leaves tonight's held rows and documents, and the old one counts as listed.
+            new_urls = {r["detail_url"] for r in renamed.values()}
+            new_keys = {document_key(u) for u in new_urls}
+            rows[:] = [r for r in rows if not (len(r) > 9 and r[9] in new_urls)]
+            documents[:] = [e for e in documents if e.get("k") not in new_keys]
+            seen.difference_update(new_urls)
+            seen.update(renamed)
+            changed.update(renamed)
+            print(f"  {entity_name}: {len(renamed):,} record(s) listed under a new vendor name, "
+                  "kept as one record each: " + "; ".join(
+                      f"{r['doc_number']} now {r['vendor']}" for r in list(renamed.values())[:LEAK_SAMPLE]))
 
         scanned_known += len(known)
         scanned_vanished += len(known - seen)
@@ -1773,6 +1829,8 @@ def run_daily(args):
         }
         if withheld:
             report[entity_name]["withheld"] = withheld_count
+        if renamed:
+            report[entity_name]["renamed"] = len(renamed)
         flips[entity_name] = vanished
         backs[entity_name] = returned
         # Whatever the leak verdicts: they judge records the CSV holds as Expired or has
@@ -1850,9 +1908,10 @@ def run_daily(args):
         amended_rows, amended_documents = fresh_rows(
             all_amends, "amended could not have their detail pages read: left as they were "
                         "tonight, retried next run.")
-        # Logged before the rewrite: a kill in between logs them again tomorrow, which folding
-        # on key absorbs, where the other order would lose them for good.
-        logged = sum(record_changes(all_amends[u][1], baseline) for u in amended_rows)
+        # Logged before the rewrite: a kill in between logs them again tomorrow, which
+        # compact_changes.py drops, where the other order would lose them for good.
+        logged = sum(record_changes(all_amends[u][1], baseline, entity=all_amends[u][0])
+                     for u in amended_rows)
         # Into the ledger before the CSV, out of it after: a kill in between leaves a ledger
         # entry with no Expired row, which is pruned at the next load, rather than an Expired
         # row the ledger forgot, which would count against the next night as a stray.
@@ -1884,7 +1943,7 @@ def run_daily(args):
             save_flip_ledger(ledger_path, ledger)
             append_documents([e for u, e in fresh_documents.items() if u in restored],
                              os.path.join(ROOT, DOCUMENTS_JSONL))
-            moved = sum(record_changes(all_backs[u][1], restored) for u in restored)
+            moved = sum(record_changes(all_backs[u][1], restored, entity=all_backs[u][0]) for u in restored)
             if moved:
                 print(f"Recorded {moved:,} field change(s) to {CHANGES_JSONL} on records listed again.")
 
@@ -1979,7 +2038,8 @@ def fresh_rows(backs, unread="listed again could not have their detail pages rea
             deferred += 1
             continue
         rows[url] = record_row(record, name, "Active", view_url_for(docs))
-        entries[url] = documents_entry(record["doc_number"], name, url, docs)
+        # The record's own URL: a renamed record is keyed on its old row's URL (see find_renames).
+        entries[url] = documents_entry(record["doc_number"], name, record["detail_url"], docs)
     if deferred:
         print(f"  {deferred:,} record(s) {unread}")
     return rows, entries
@@ -2020,6 +2080,62 @@ def begin_day(record):
         return None
 
 
+def is_placeholder_end(end_date):
+    """The open-ended end dates the state gives: 01/01/2099 (state), 12/31/2099 (University)."""
+    return end_date.endswith("/2099")
+
+
+def load_sweep_baseline(csv_path, ledger):
+    """{detail_url: WATCHED_FIELDS values} for the Expired rows a sweep may correct.
+
+    --daily flips a record to Expired when the Active search stops listing it, and the row
+    keeps what it last showed there: the placeholder end date 01/01/2099 and its last
+    Active amount. On 5 Dec 2026 that left 3,005 ended state records reading as open-ended,
+    2,658 of them begun in 2026 (audit D2). The Expired search shows them as they ended, so
+    a sweep that reads one rewrites it. Only rows that can be stale are held -- those the
+    ledger says this scraper flipped, and those still on a placeholder end date -- not the
+    ~700,000 Expired rows of a full scrape.
+    """
+    baseline = {}
+    with open(csv_path, newline="", encoding="utf-8") as f:
+        reader = csv.reader(f)
+        next(reader, None)  # header
+        for r in reader:
+            if len(r) > 9 and r[8] == "Expired" and r[9] and (
+                    is_placeholder_end(r[7]) or ledger_key(r[9]) in ledger):
+                baseline[r[9]] = tuple(r[column] for _key, column, _label in WATCHED_FIELDS)
+    return baseline
+
+
+def amend_expired_rows(csv_path, amends):
+    """Rewrite the WATCHED_FIELDS columns of the Expired rows whose Detail URL is in
+    `amends` ({url: record as the Expired search lists it}). Returns how many rows moved.
+
+    Every other column stays, the View URL included: the sweep did not fetch the detail
+    page, and nothing says the document changed. One rewrite, like patch_statuses.
+    """
+    if not amends:
+        return 0
+    with open(csv_path, newline="", encoding="utf-8") as f:
+        rows = list(csv.reader(f))
+    moved = 0
+    for r in rows[1:]:
+        if len(r) > 9 and r[8] == "Expired" and r[9] in amends:
+            record = amends[r[9]]
+            before = list(r)
+            for key, column, _label in WATCHED_FIELDS:
+                r[column] = record.get(key, r[column])
+            moved += before != r
+    if moved:
+        tmp = csv_path + ".tmp"
+        with open(tmp, "w", newline="", encoding="utf-8") as f:
+            csv.writer(f).writerows(rows)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, csv_path)
+    return moved
+
+
 def load_known_keys(csv_path):
     """document_key of every row's Detail URL, whatever its Status."""
     keys = set()
@@ -2043,7 +2159,7 @@ def out_of_order(days, floor):
 
 
 def sweep_entity(session, entity_name, entity_val, entity_type, doc_type, since, known,
-                 on_page, deadline=None):
+                 on_page, deadline=None, baseline=None, on_amend=None):
     """Append one entity's Expired records that `known` lacks, newest-first by Begin Date,
     down to the first page that begins before `since`.
 
@@ -2052,6 +2168,10 @@ def sweep_entity(session, entity_name, entity_val, entity_type, doc_type, since,
     Returns (rows appended, finished, problem): `problem` is set, and finished False, when
     the order the stop rule rests on does not hold. A record whose detail page cannot be
     read is left out and found again next run, the same as --daily's new records.
+
+    `baseline` is {detail_url: WATCHED_FIELDS values} for Expired rows whose values may be
+    out of date (see load_sweep_baseline); each record listed with other values goes to
+    `on_amend`. It needs no detail fetch: only the listed columns move.
     """
     print(f"\nSweeping: {entity_name} | Expired" + (f" | {doc_type}" if doc_type else "")
           + f" | Begin Date from {since:%m/%d/%Y}")
@@ -2100,6 +2220,11 @@ def sweep_entity(session, entity_name, entity_val, entity_type, doc_type, since,
         if problem:
             return appended, False, f"page {page:,}: {problem}"
         floor = min((d for d in days if d), default=floor)
+
+        if baseline and on_amend:
+            for r in records:
+                if r["detail_url"] in baseline and field_changes(r, baseline):
+                    on_amend(r)
 
         # By URL, so a record a tie on Begin Date shows twice is appended once.
         new = list({r["detail_url"]: r for r in records
@@ -2168,6 +2293,8 @@ def run_sweep(args):
     known = load_known_keys(output_csv)
     ledger_path = flip_ledger_file(args.dataset)
     ledger = load_flip_ledger(ledger_path)
+    baseline = load_sweep_baseline(output_csv, ledger)
+    amends = {}   # detail_url -> (entity name, record as the Expired search lists it)
     today = datetime.date.today().isoformat()
     deadline = time.time() + args.hours * 3600 if args.hours else None
     session = build_session()
@@ -2192,7 +2319,8 @@ def run_sweep(args):
             try:
                 _, finished, problem = sweep_entity(
                     session, name, entities[name], entity_type, doc_type, since, known, on_page,
-                    deadline=deadline)
+                    deadline=deadline, baseline=baseline,
+                    on_amend=lambda r, _n=name: amends.__setitem__(r["detail_url"], (_n, r)))
             except requests.RequestException as e:
                 # The session already retried. What this entity appended stays, and the
                 # next run reads it again, so a bad minute on the state's side is a warning.
@@ -2205,6 +2333,13 @@ def run_sweep(args):
             elif not finished:
                 unfinished.append(name)
 
+    if amends:
+        # Logged before the rewrite, as --daily does: a kill in between logs them again next
+        # run, which compact_changes.py drops.
+        logged = sum(record_changes(r, baseline, entity=n) for n, r in amends.values())
+        moved = amend_expired_rows(output_csv, {u: r for u, (_n, r) in amends.items()})
+        print(f"Corrected {moved:,} Expired row(s) to the amount and dates the state lists them "
+              f"with now; recorded {logged:,} field change(s) to {CHANGES_JSONL}.")
     print(f"\nSwept {len(entities) - len(unfinished) - len(problems):,} of {len(entities):,} "
           f"entities: {appended['rows']:,} Expired record(s) appended to {output_csv}.")
     if unfinished:
@@ -2217,6 +2352,93 @@ def run_sweep(args):
             print(f"::error title=Expired sweep stopped::{args.dataset}: {p}. The Expired search "
                   f"is not newest-first by Begin Date with {SWEEP_SORT}; check the site's sort links.")
         sys.exit(1)
+
+
+# --- Asking again for documents the state attached late ------------------------------
+#
+# --daily fetches a new record's document list once, the night it first appears. The state
+# often attaches the document days later, and nothing asked again: about 1,650 state
+# records begun Aug-Oct 2026 showed no document, growing about 550 a month (audit D1).
+RECHECK_DAYS = 60
+# Detail fetches a night, oldest-asked first, so each record is asked again every few
+# nights without the step costing more than a couple of minutes.
+RECHECK_LIMIT = 400
+
+
+def recheck_candidates(csv_path, documents, since):
+    """Detail URLs of Active rows with no View URL that began on or after `since`, the ones
+    asked longest ago first (by their documents.jsonl entry's `seen`), with their entities."""
+    found = []
+    with open(csv_path, newline="", encoding="utf-8") as f:
+        reader = csv.reader(f)
+        next(reader, None)  # header
+        for r in reader:
+            if len(r) > 10 and r[8] == "Active" and r[9] and not r[10]:
+                day = begin_day({"begin_date": r[6]})
+                if day and day >= since:
+                    entry = documents.get(document_key(r[9]), {})
+                    found.append((entry.get("seen", ""), r[9], r[0], r[3]))
+    found.sort()
+    return [(url, doc, entity) for _seen, url, doc, entity in found]
+
+
+def set_view_urls(csv_path, views):
+    """Fill the empty View URL of the Active rows whose Detail URL is in `views`. Returns how many."""
+    if not views:
+        return 0
+    with open(csv_path, newline="", encoding="utf-8") as f:
+        rows = list(csv.reader(f))
+    filled = 0
+    for r in rows[1:]:
+        if len(r) > 10 and r[8] == "Active" and not r[10] and views.get(r[9]):
+            r[10] = views[r[9]]
+            filled += 1
+    if filled:
+        tmp = csv_path + ".tmp"
+        with open(tmp, "w", newline="", encoding="utf-8") as f:
+            csv.writer(f).writerows(rows)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, csv_path)
+    return filled
+
+
+def run_recheck(args):
+    """--recheck-documents: ask again for the documents of recent Active records that had none.
+
+    A record whose detail page still lists nothing gets a fresh documents.jsonl entry all
+    the same, which moves it to the back of the queue. One whose page cannot be read is
+    left as it was and comes up first next run. Touches nothing but the View URL column.
+    """
+    _entity_type, _doc_type, output_csv = DATASETS[args.dataset]
+    if not csv_has_records(output_csv):
+        print(f"ERROR: refusing --recheck-documents: {output_csv} has no records.", file=sys.stderr)
+        sys.exit(1)
+    if not document_service_healthy():
+        print("ERROR: refusing --recheck-documents: the state is not serving documents right now, "
+              "so every record would be asked for nothing.", file=sys.stderr)
+        sys.exit(1)
+    since = parse_since(args.recheck_documents)
+    documents_path = os.path.join(ROOT, DOCUMENTS_JSONL)
+    candidates = recheck_candidates(output_csv, load_documents(documents_path), since)
+    batch = candidates[:RECHECK_LIMIT]
+    if not batch:
+        print(f"No Active {args.dataset} record begun since {since:%m/%d/%Y} is without a document.")
+        return
+    answers = fetch_documents_parallel([{"detail_url": url} for url, _d, _e in batch])
+    entries, views, unread = [], {}, 0
+    for (url, doc, entity), docs in zip(batch, answers):
+        if docs is None:
+            unread += 1
+            continue
+        entries.append(documents_entry(doc, entity, url, docs))
+        if docs:
+            views[url] = view_url_for(docs)
+    filled = set_view_urls(output_csv, views)
+    append_documents(entries, documents_path)
+    print(f"Asked again for {len(batch):,} of {len(candidates):,} Active {args.dataset} record(s) "
+          f"begun since {since:%m/%d/%Y} with no document: {filled:,} have one now"
+          + (f", {unread:,} could not be read and come first next run" if unread else "") + ".")
 
 
 CSV_HEADER = [
@@ -2279,8 +2501,23 @@ def main():
                         help="Append the Expired records the CSV has never held, reading newest-"
                              "first down to Begin Date SINCE: a date (2026-08-01) or a number of "
                              f"days back (default {SWEEP_DAYS}). Touches no existing row.")
+    parser.add_argument("--recheck-documents", metavar="SINCE", nargs="?", const=str(RECHECK_DAYS),
+                        default=None,
+                        help="Ask again for the documents of Active records begun since SINCE (a "
+                             f"date or a number of days back, default {RECHECK_DAYS}) that have "
+                             f"none, at most {RECHECK_LIMIT} a run. Touches only the View URL.")
     args = parser.parse_args()
 
+    if args.recheck_documents is not None:
+        if args.daily or args.fresh or args.status or args.sweep_expired is not None:
+            parser.error("--recheck-documents runs on its own.")
+        try:
+            parse_since(args.recheck_documents)
+        except ValueError:
+            parser.error(f"--recheck-documents takes a date or a number of days, "
+                         f"not {args.recheck_documents!r}")
+        run_recheck(args)
+        return
     if args.accept_strays and not (args.daily and args.entity):
         parser.error("--accept-strays needs --daily and at least one --entity: it overrides the "
                      "leak check, so it is given only for entities a person has looked at.")

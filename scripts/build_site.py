@@ -43,6 +43,7 @@ import zlib
 from urllib.parse import urlparse, parse_qs, quote, unquote
 
 import ne_format
+from record_identity import record_key
 
 # Paths resolve against the project folder (the parent of scripts/), so the
 # scripts work no matter which directory they are invoked from. index.html and
@@ -363,6 +364,7 @@ def copies(paths):
     """
     kept = {}
     active = {}
+    renamed = set()
     ordinal = 0
     for path in paths:
         with open(path, newline="", encoding="utf-8") as f:
@@ -372,14 +374,28 @@ def copies(paths):
                 ordinal += 1
                 if r["Status"] == "Active":
                     active[fingerprint] = (twin_key(r), r["Detail URL"])
+                    if r["Detail URL"]:
+                        renamed.add(rename_identity(r))
     keys = {key for key, _url in active.values()}
     urls = {url for _key, url in active.values() if url}
-    return kept, keys, urls
+    return kept, keys, urls, renamed
+
+
+def rename_identity(r):
+    """What an Active row and an Expired copy of it under an older vendor name share.
+
+    The state's Detail URL carries the vendor (record_identity.py), so a renamed record
+    left --daily's CSVs with the old copy Expired beside the new Active row: 83 records on
+    5 Dec 2026, each counted twice in every total and shown as ended under the old name
+    (audit S1). --daily now amends the row instead; these are the pairs from before. The
+    document number and Begin Date are part of it because the state reuses a few keys.
+    """
+    return (record_key(r["Detail URL"]), r["Document Number"], r["Begin Date"])
 
 
 def active_twin_keys(paths):
     """(twin_key of every Active row the build keeps, the Detail URLs of those rows)."""
-    _kept, keys, urls = copies(paths)
+    _kept, keys, urls, _renamed = copies(paths)
     return keys, urls
 
 
@@ -486,12 +502,14 @@ def main():
     # its own $313M), and the Active row is the current one: --daily now
     # rewrites an amended row and logs what moved to changes.jsonl, which is
     # where the history belongs, not in a second row the totals add up.
-    kept, twin_keys, active_urls = copies(DATA.values())
+    kept, twin_keys, active_urls, active_renamed = copies(DATA.values())
     ordinal = -1
     twins = 0
     twin_amount = 0.0
     stale = 0
     stale_amount = 0.0
+    renames = 0
+    renames_amount = 0.0
 
     for path in DATA.values():
         with open(path, newline="", encoding="utf-8") as f:
@@ -511,6 +529,11 @@ def main():
                 if r["Status"] == "Expired" and r["Detail URL"] in active_urls:
                     stale += 1
                     stale_amount += to_amount(r["Amount"])
+                    continue
+                if (r["Status"] == "Expired" and r["Detail URL"]
+                        and rename_identity(r) in active_renamed):
+                    renames += 1
+                    renames_amount += to_amount(r["Amount"])
                     continue
 
                 ent = r["Entity Name"]
@@ -690,6 +713,9 @@ def main():
     if stale:
         print(f"stale twins   : {stale:,} dropped, ${stale_amount:,.2f} no longer counted twice "
               "(an older Expired copy of an Active row with the same Detail URL)")
+    if renames:
+        print(f"renamed copies: {renames:,} dropped, ${renames_amount:,.2f} no longer counted twice "
+              "(an Expired copy of an Active record the state now shows under another vendor name)")
 
     if args.emit_json:
         verify_urls(payload["url"], payload["vtok"], payload["rows"], sources)

@@ -385,3 +385,24 @@ def test_a_sweep_refuses_what_it_cannot_honour(monkeypatch, argv):
     with pytest.raises(SystemExit) as e:
         parse(monkeypatch, "purchase-order", *argv)
     assert e.value.code == 2
+
+
+def test_an_ended_record_still_on_the_placeholder_end_date_takes_the_listed_values(swept):
+    """D2: --daily flipped P2 to Expired with 01/01/2099 and its last Active amount. The
+    Expired search lists it as it ended, so the row is corrected in place and the change
+    logged under the agency's own name; P1, not a candidate, is left alone."""
+    stale = csv_row(2, "Expired")
+    stale[7] = "01/01/2099"
+    with open(CSV, "w", newline="", encoding="utf-8") as f:
+        csv.writer(f).writerows([scrape.CSV_HEADER, csv_row(1, "Expired"), stale])
+    ended = dict(rec(2), amount="$2.50", end_date="11/20/2026")
+    moved_p1 = dict(rec(1), amount="$9.00")
+    rows = swept(None, [([moved_p1, ended], 1)], entity=[ENTITY])
+
+    assert rows[0] == csv_row(1, "Expired")
+    assert rows[1][5] == "$2.50" and rows[1][7] == "11/20/2026" and rows[1][8] == "Expired"
+    assert rows[1][10] == stale[10], "the View URL stays"
+    with open(os.path.join("data", "changes.jsonl"), encoding="utf-8") as f:
+        changes = [json.loads(line) for line in f]
+    assert {(c["doc"], c["field"], c["from"], c["to"], c["entity"]) for c in changes} == {
+        ("P2", "amount", "$1.00", "$2.50", ENTITY), ("P2", "end date", "01/01/2099", "11/20/2026", ENTITY)}

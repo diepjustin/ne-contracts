@@ -508,3 +508,65 @@ def test_a_kill_after_the_rows_are_written_does_not_append_them_twice(monkeypatc
     assert status_of(out, 7) == ["Active"], "appended once, by the killed run"
     assert status_of(out, 3) == ["Expired"]
     assert stamped(tmp_path)
+
+
+def test_a_change_names_the_agency_as_the_csv_does(monkeypatch, tmp_path):
+    """The grid shouts CHADRON STATE COLLEGE; the CSVs say Chadron State College, and a
+    change has to join to them by name (audit S4)."""
+    rows = [row(n) for n in range(10)]
+    night(monkeypatch, tmp_path, rows,
+          {CAMPUS: [listed(n) for n in range(9)] + [listed(9, amount="$300.00")]}, entities=(CAMPUS,))
+    [change] = _changes(tmp_path)
+    assert change["entity"] == CAMPUS
+
+
+from test_status_flips import OLD_VIEW, RESTORED_VIEW  # noqa: E402
+
+
+def _v(n, vendor_token):
+    return f"https://example.test/detail?D={n}&V={vendor_token}"
+
+
+def test_a_vendor_renamed_by_the_state_is_one_record_amended(monkeypatch, tmp_path):
+    """The state puts the vendor in the Detail URL's V= token. Record 9 comes back as
+    CHI HEALTH ST MARYS under a new URL: its row is rewritten, not expired beside a new
+    Active one, and the rename is logged (audit S1)."""
+    rows = [row(n) for n in range(9)] + [row(9)[:9] + [_v(9, "old"), OLD_VIEW]]
+    renamed = dict(listed(9), vendor="CHI HEALTH ST MARYS", detail_url=_v(9, "new"))
+    out = night(monkeypatch, tmp_path, rows, {CAMPUS: [listed(n) for n in range(9)] + [renamed]},
+                entities=(CAMPUS,))
+
+    assert [r for r in out if r[0] == "9"] == [
+        ["9", "Contract", "050", CAMPUS, "CHI HEALTH ST MARYS", "$100.00", "07/01/2026",
+         "06/30/2027", "Active", _v(9, "new"), RESTORED_VIEW]]
+    assert len(out) == 10
+    [change] = _changes(tmp_path)
+    assert (change["field"], change["from"], change["to"]) == ("vendor", "ACME SUPPLY", "CHI HEALTH ST MARYS")
+    assert change["detail_url"] == _v(9, "new") and change["was_detail_url"] == _v(9, "old")
+    assert [e["k"] for e in night.documents] == [scrape.document_key(_v(9, "new"))]
+    [entry] = report(tmp_path)
+    counts = entry["entities"][CAMPUS] if "entities" in entry else entry
+    assert counts.get("flipped_to_expired", 0) == 0 and counts.get("newly_active", 0) == 0
+    assert stamped(tmp_path)
+
+
+def test_two_records_under_one_key_with_different_begin_dates_are_not_a_rename(monkeypatch, tmp_path):
+    """The state reuses a few keys for different contracts (PRO-SERVICE-000 at the
+    University). A new Begin Date means a new record: the old one ends, the new one is added."""
+    rows = [row(n) for n in range(9)] + [row(9)[:9] + [_v(9, "old"), OLD_VIEW]]
+    other = dict(listed(9), vendor="CHEM-AQUA INC", begin_date="10/01/2026", detail_url=_v(9, "new"))
+    out = night(monkeypatch, tmp_path, rows, {CAMPUS: [listed(n) for n in range(9)] + [other]},
+                entities=(CAMPUS,))
+    assert sorted(r[8] for r in out if r[0] == "9") == ["Active", "Expired"]
+    assert _changes(tmp_path) == []
+
+
+def test_a_new_url_beside_an_old_one_still_listed_is_not_a_rename(monkeypatch, tmp_path):
+    """Both listed tonight: two vendors on one key, both live. Nothing is merged."""
+    rows = [row(n) for n in range(9)] + [row(9)[:9] + [_v(9, "old"), OLD_VIEW]]
+    both = [dict(listed(9), detail_url=_v(9, "old")),
+            dict(listed(9), vendor="SECOND VENDOR", detail_url=_v(9, "new"))]
+    out = night(monkeypatch, tmp_path, rows, {CAMPUS: [listed(n) for n in range(9)] + both},
+                entities=(CAMPUS,))
+    assert sorted(r[4] for r in out if r[0] == "9") == ["ACME SUPPLY", "SECOND VENDOR"]
+    assert all(r[8] == "Active" for r in out if r[0] == "9")

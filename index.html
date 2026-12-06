@@ -1569,8 +1569,10 @@
     // reader back to the top. The count is there for anything the inputs do
     // not name: a list that changed under the same inputs still starts at its
     // top.
-    var key = [q, ti, si, ei, mn, mx, d0, d1, onlyBadDates, descWant, dhit ? 1 : 0,
-               sortKey, sortDir].join("\u0001");
+    // $("when") too: a "Began or ends" preset (PR #25) is a new list as much as
+    // a year range is.
+    var key = [q, ti, si, ei, mn, mx, d0, d1, $("when").value, onlyBadDates, descWant,
+               dhit ? 1 : 0, sortKey, sortDir].join("\u0001");
     if (key !== lastKey || count !== lastCount) scroller.scrollTop = 0;
     lastKey = key;
     lastCount = count;

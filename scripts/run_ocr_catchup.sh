@@ -223,9 +223,12 @@ try_hub_release() {
 # 04:30, still judges by the night it is fetching for, and midnight passing
 # between two clock reads cannot make "the day before" today.
 #
-# 0: installed it. 3: a final no -- not published, or not tonight's. 4: no
-# answer this time (the network, a half-replaced release), so the caller asks
-# again at its next try. 1: data/ could not be written.
+# 0: installed it. 3: a final no -- it is not tonight's. 6: not published yet,
+# asked about again at the next try: since Dec 2026 the nightly names its release
+# for the night it scraped (the evening it began, Central), so a nightly running
+# late publishes tonight's under the day before's date, hours after this starts
+# asking. 4: no answer this time (the network, a half-replaced release), so the
+# caller asks again at its next try. 1: data/ could not be written.
 try_yesterdays_release() {
     local today="$1" day tag tmp err
     day=$("$PY" -c 'import datetime, sys; print(datetime.date.fromisoformat(sys.argv[1]) - datetime.timedelta(days=1))' "$today") \
@@ -238,7 +241,7 @@ try_yesterdays_release() {
         rm -rf "$tmp"
         case "$err" in
             *"release not found"*|*"Not Found"*|*"HTTP 404"*|*"no assets"*)
-                return 3 ;;
+                return 6 ;;
         esac
         echo "could not check $tag; asking again at the next try: $err"
         return 4
@@ -285,6 +288,7 @@ fetch_hub_release() {
                         0) return 0 ;;
                         3) yesterday_settled=1 ;;
                         4) code=4 ;;
+                        6) ;;
                         *) return 1 ;;
                     esac
                 fi ;;
@@ -435,10 +439,20 @@ publish_outputs() {
     return "$first"
 }
 
-if [ "$AUTO_PUBLISH" = "1" ] && [ "$FETCH_CODE" -eq 0 ]; then
+# By the data's own stamps, not by which release was installed or when (audit M5): the
+# scrape_meta.json in data/ has to say every dataset was scraped tonight, the same test
+# daily.yml's gate makes. A release that installed cleanly but holds an old night's data
+# -- a re-published or misnamed one -- is not published on top of.
+data_is_tonights() {
+    "$PY" scripts/nightly_gate.py --meta data/scrape_meta.json >/dev/null 2>&1
+}
+
+if [ "$AUTO_PUBLISH" = "1" ] && [ "$FETCH_CODE" -eq 0 ] && data_is_tonights; then
     # 9>&-: let go of the lock, which the publish scripts take for themselves.
     [ "$DRY_RUN" = "1" ] || exec 9>&-
     run_step publish publish_outputs
+elif [ "$AUTO_PUBLISH" = "1" ] && [ "$FETCH_CODE" -eq 0 ]; then
+    echo "--- publish: skipped, data/scrape_meta.json does not say tonight's scrape finished ---"
 elif [ "$AUTO_PUBLISH" = "1" ]; then
     echo "--- publish: skipped, tonight's hub-data release was not installed (fetch exit $FETCH_CODE) ---"
 fi

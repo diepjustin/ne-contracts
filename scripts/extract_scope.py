@@ -706,6 +706,24 @@ def from_contract_description(text):
     return value
 
 
+def unclip(text):
+    """extract_text.py keeps the first 4,000 characters and sets `clipped` when it cut
+    more. The cut falls mid-line, often mid-word, so that partial last line goes."""
+    cut = text.rfind("\n")
+    return text[:cut] if cut > 0 else text
+
+
+def runs_to_the_cut(description, text):
+    """True when the description is the last thing in the kept text: it was still going
+    when the text stopped, so it is the first part of something longer (audit M3: at
+    least 1,147 descriptions, labelled the state's own words, stopped mid-word)."""
+    tail = flatten(description)[-40:]
+    return bool(tail) and flatten(text).endswith(tail)
+
+
+PARTIAL_MARK = " \u2026"
+
+
 def describe(text):
     """(source, description, items) for one document, or None if it says nothing.
 
@@ -762,6 +780,7 @@ def main():
     found = collections.Counter()       # what this script could describe
     lengths = collections.defaultdict(list)
     truncated = 0
+    partials = 0
     samples = collections.defaultdict(list)
     records = []
 
@@ -779,27 +798,41 @@ def main():
             if data["status"] != "text":
                 continue
 
-            result = describe(data["text"])
+            text = data["text"]
+            clipped = bool(data.get("clipped"))
+            if clipped:
+                text = unclip(text)
+            result = describe(text)
             if result is None:
                 found["no description found"] += 1
                 continue
 
             source, description, items = result
+            partial = clipped and runs_to_the_cut(description, text)
             if len(description) > MAX_DESCRIPTION:
                 description = description[:MAX_DESCRIPTION]
                 items = []
                 truncated += 1
 
+            if partial:
+                # Marked in the text itself, so the page, the search and ne-connect all
+                # show it is the first part only, and in a field for anything that reads it.
+                description = description[:MAX_DESCRIPTION - len(PARTIAL_MARK)] + PARTIAL_MARK
+                partials += 1
+
             found[source] += 1
             lengths[source].append(len(description))
             samples[source].append((data["doc"], description))
-            records.append({
+            record = {
                 "tok": entry["tok"],
                 "doc": data["doc"],
                 "source": source,
                 "description": description,
                 "items": items,
-            })
+            }
+            if partial:
+                record["partial"] = True
+            records.append(record)
 
     if args.sample:
         rng = random.Random(0)
@@ -836,6 +869,9 @@ def main():
               "readable, but neither pattern matched")
     if superseded:
         print(f"\n{superseded:,} superseded log entries skipped (documents re-fetched later)")
+    if partials:
+        print(f"\n{partials:,} description(s) run to where the stored text was cut, so they "
+              "end with \u2026 and carry \"partial\": true")
     if truncated:
         print(f"\n{truncated} description(s) hit the {MAX_DESCRIPTION}-char cap — "
               "either a document with very many line items, or a layout whose end "

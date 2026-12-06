@@ -319,3 +319,40 @@ def main(argv=None):
 
 if __name__ == "__main__":
     sys.exit(main())
+
+
+# --- retrying what failed ----------------------------------------------------------------
+#
+# Each step's checkpoint is "done" for any token it holds, so a document whose fetch, OCR or
+# summary failed once was never tried again (audit M4). No loss was measured, but one bad
+# night -- a broken library upgrade, the model not pulled -- would have marked every
+# document it touched failed for good. Now a failed record is retried on later runs, up to
+# MAX_ATTEMPTS in all and RETRY_LIMIT a run, so a bad night is worked off over a few nights
+# without crowding out new documents, and a document that fails every time stops costing.
+MAX_ATTEMPTS = 3
+RETRY_LIMIT = 500
+
+
+def attempts(record):
+    """How many times a failed record has been tried; records from before Dec 2026 say 1."""
+    return int(record.get("attempts", 1))
+
+
+def retry_tokens(tokens, checkpoint, failed, limit=None):
+    """The tokens, in their order, whose last record failed and may be tried again."""
+    limit = RETRY_LIMIT if limit is None else limit
+    out = []
+    for tok in tokens:
+        record = checkpoint.get(tok)
+        if record is not None and failed(record) and attempts(record) < MAX_ATTEMPTS:
+            out.append(tok)
+            if len(out) >= limit:
+                break
+    return out
+
+
+def count_attempt(new, old, failed):
+    """Stamp a failed `new` record with its attempt number, counting on from `old`."""
+    if failed(new):
+        new["attempts"] = (attempts(old) if old is not None and failed(old) else 0) + 1
+    return new

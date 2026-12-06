@@ -416,6 +416,16 @@ to 5 Dec 2026 while the page called about 6,000 new records' documents unreadabl
 22:20 (see [Nightly automation](#nightly-automation)), its release is normally out long
 before 04:30.
 
+It publishes only when `data/scrape_meta.json` itself says every dataset was scraped
+tonight (`nightly_gate.py`, the test daily.yml's gate makes), not merely that a release
+installed. A document whose fetch, OCR or summary failed is tried again on later nights,
+up to three attempts and 500 a step a night (`ocr_io.retry_tokens`), so one bad night is
+not permanent; `ocr_pilot.py` stops before fetching anything if PyMuPDF or Pillow do not
+load, and `generate_ai_summaries.py` if Ollama does not have its model. `extract_text.py`
+takes `data/.ocr.lock` when run by hand too. Text cut at 4,000 characters loses its
+partial last line, and a description that runs to the cut ends with "…" and carries
+`"partial": true` in `scope.jsonl`.
+
 A step that fails does not stop the ones after it, but the script now exits with the
 first non-zero step code: 3 when the day's release is not out yet, 4 when it is unusable
 (nothing in `data/` is replaced), 2 when OCR or summaries ran but more than half of the

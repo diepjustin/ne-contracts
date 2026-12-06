@@ -273,14 +273,16 @@ def test_a_release_that_appears_during_the_wait_is_installed(job):
     """6, 8 and 9 Nov 2026: the nightly's release landed at about 05:10, 04:37 and 05:45
     Central, after this started at 04:30, and the whole run used the night
     before's data. Now it waits, and every try asks for the same night."""
-    # Calls 1-3 find nothing: today's, the day before's (once), today's again.
+    # Calls 1-3 find nothing: today's, the day before's, today's again. Then the day
+    # before's is asked about again -- not published is not a final answer for it -- and
+    # is found not to be tonight's (its stamps fail the gate), so today's is installed.
     out = job.run(FAKE_GH_LATE="3", NE_OCR_HUB_WAIT="60", NE_OCR_HUB_POLL="0")
     assert out.returncode == 0, out.stdout + out.stderr
     gh = [c for c in job.calls if c.startswith("gh ")]
-    assert len(gh) == 4
+    assert len(gh) == 5
     today = gh[0]
-    assert gh[2] == today and gh[3] == today
-    assert gh[1] != today and "--pattern scrape_meta.json.gz" in gh[1]
+    assert gh[2] == today and gh[4] == today
+    assert gh[1] == gh[3] != today and "--pattern scrape_meta.json.gz" in gh[1]
     assert out.stdout.count("not published yet") == 2
     assert steps(job.status())["fetch"] == 0
     for name in HUB_FILES:
@@ -487,6 +489,7 @@ def test_dry_run_runs_nothing(job):
 
 
 def test_a_good_night_publishes_both_files_and_asks_pages_to_rebuild(job):
+    stamps_release(job, datetime.datetime.now(datetime.timezone.utc))
     out = job.run(NE_OCR_AUTO_PUBLISH="1")
     assert out.returncode == 0, out.stdout + out.stderr
     assert steps(job.status())["publish"] == 0
@@ -496,6 +499,7 @@ def test_a_good_night_publishes_both_files_and_asks_pages_to_rebuild(job):
 
 
 def test_publishing_is_on_unless_turned_off(job):
+    stamps_release(job, datetime.datetime.now(datetime.timezone.utc))
     env = dict(job.env)
     del env["NE_OCR_AUTO_PUBLISH"]
     job.env.clear()
@@ -513,6 +517,7 @@ def test_no_publish_when_tonights_release_was_not_installed(job):
 
 
 def test_a_failed_summaries_step_still_publishes_scope(job):
+    stamps_release(job, datetime.datetime.now(datetime.timezone.utc))
     out = job.run(NE_OCR_AUTO_PUBLISH="1", FAKE_SUMMARY_EXIT="1")
     assert out.returncode == 1
     assert "publish scope" in job.calls and "publish summaries" not in job.calls
@@ -520,6 +525,7 @@ def test_a_failed_summaries_step_still_publishes_scope(job):
 
 
 def test_a_refused_publish_fails_the_run_and_skips_the_dispatch(job):
+    stamps_release(job, datetime.datetime.now(datetime.timezone.utc))
     out = job.run(NE_OCR_AUTO_PUBLISH="1", FAKE_PUBLISH_scope_EXIT="3",
                   FAKE_PUBLISH_summaries_EXIT="3")
     assert out.returncode == 3
@@ -530,4 +536,27 @@ def test_a_refused_publish_fails_the_run_and_skips_the_dispatch(job):
 def test_a_dry_run_publishes_nothing(job):
     out = job.run("--dry-run", NE_OCR_AUTO_PUBLISH="1")
     assert out.returncode == 0
+    assert not any(c.startswith("publish") or c.startswith("gh workflow") for c in job.calls)
+
+
+def test_the_day_befores_release_published_late_is_still_found(job):
+    """Since Dec 2026 a release is named for the night it scraped, so a nightly running
+    late publishes tonight's under the day before's date while this waits. Not published
+    yet is not a final answer for it: it is asked about again until it appears."""
+    # today's (missing), the day before's probe (missing), today's, then the day before's
+    # probe and download answer as published.
+    out = job.run(FAKE_GH_MODE="only-older", FAKE_GH_SEQ="missing,missing,missing",
+                  FAKE_GH_EVENING_STAMPS="1", NE_OCR_HUB_WAIT="60", NE_OCR_HUB_POLL="0")
+    assert out.returncode == 0, out.stdout + out.stderr
+    gh = [c for c in job.calls if c.startswith("gh ")]
+    assert [("--pattern scrape_meta.json.gz" in c) for c in gh] == [False, True, False, True, False]
+    assert (job.root / "data" / "nu_contracts.csv").read_text() == "fresh nu_contracts.csv\n"
+
+
+def test_no_publish_when_the_installed_data_is_not_tonights(job):
+    """M5: the release installed, but its stamps are two days old. Nothing is published."""
+    stamps_release(job, datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=2))
+    out = job.run(NE_OCR_AUTO_PUBLISH="1")
+    assert "publish" not in steps(job.status())
+    assert "does not say tonight's scrape finished" in out.stdout
     assert not any(c.startswith("publish") or c.startswith("gh workflow") for c in job.calls)

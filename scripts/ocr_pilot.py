@@ -115,13 +115,32 @@ CHECKPOINT_EVERY = 20
 ENGINE_CHOICES = ("tesseract", "vision", "both")
 
 
+def scanned_documents(path):
+    """{tok: (doc, tok, pages) for a scanned document, else None}, newest entry per token,
+    in the order tokens first appear -- what extract_text.load_checkpoint() gives, less
+    the text.
+
+    That loader keeps every document's text, about 4 GB of doc_text.jsonl held in memory
+    to list the scanned ones (audit M6). This streams the file and keeps three fields. A
+    torn last line is left for extract_text.py, which repairs its own file.
+    """
+    found = {}
+    if not os.path.exists(path):
+        return found
+    for _number, entry in ocr_io.iter_jsonl(path):
+        data = entry.get("data") or {}
+        tok = entry.get("tok")
+        if tok:
+            found[tok] = ((data.get("doc"), tok, data.get("pages"))
+                          if data.get("status") == "scanned" else None)
+    return found
+
+
 def load_scanned_sample(n, seed):
     """[(doc, tok, pages), ...] -- n documents drawn from the "scanned" ones
     extract_text.py has already found, so this never re-decides who needs OCR.
     """
-    store = extract_text.load_checkpoint()
-    scanned = [(data["doc"], tok, data["pages"])
-               for tok, data in store.items() if data.get("status") == "scanned"]
+    scanned = [entry for entry in scanned_documents(extract_text.OUT_JSONL).values() if entry]
     random.Random(SAMPLE_SEED if seed is None else seed).shuffle(scanned)
     return scanned, scanned[:n]
 
@@ -178,7 +197,17 @@ def record_failed(record):
 
 
 def check_engine_available(engine):
-    """Fail before fetching anything, with a fix rather than a stack trace."""
+    """Fail before fetching anything, with a fix rather than a stack trace.
+
+    Rendering needs PyMuPDF and Pillow whatever the engine. A broken upgrade of either
+    used to surface as a render error on every document of the night, each recorded as
+    that document failing (audit M4)."""
+    try:
+        import pymupdf  # noqa: F401
+        from PIL import Image  # noqa: F401
+    except Exception as e:  # ImportError, or a wheel that imports but cannot load
+        raise SystemExit(f"OCR needs PyMuPDF and Pillow, and they do not load here ({e}). "
+                         "Reinstall them: `pip install -r requirements-ocr.txt`.")
     if engine == "tesseract":
         import shutil
         try:
@@ -464,6 +493,8 @@ def run(args):
         return 0
 
     todo = [(dn, tok, pages) for dn, tok, pages in sample if tok not in checkpoint]
+    retry = set(ocr_io.retry_tokens([tok for _dn, tok, _p in sample], checkpoint, record_failed))
+    todo += [(dn, tok, pages) for dn, tok, pages in sample if tok in retry]
 
     if args.status:
         print(f"TOTAL_SCANNED_CORPUS={len(all_scanned):,} documents, "
@@ -541,6 +572,9 @@ def run(args):
             # rather than exactly at it, and always flushes whatever remains
             # once nothing is left in flight.
             if len(new_records) >= CHECKPOINT_EVERY or not in_flight:
+                for rec in new_records:
+                    if "tok" in rec:
+                        ocr_io.count_attempt(rec, checkpoint.get(rec["tok"]), record_failed)
                 append_pilot_checkpoint(new_records)
                 for rec in new_records:
                     checkpoint[rec.get("tok", id(rec))] = rec

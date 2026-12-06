@@ -52,6 +52,9 @@ from urllib3.util.retry import Retry
 from pypdf import PdfReader
 from pdfminer.high_level import extract_text as pdfminer_text
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import ocr_io  # noqa: E402 -- the run lock and the retry rule the other steps share
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT_JSONL = os.path.join(ROOT, "data", "doc_text.jsonl")
 
@@ -498,6 +501,10 @@ def entity_filter(which):
     return set(STATE_ENTITIES if which == "state" else HIGHER_ED_ENTITIES)
 
 
+def fetch_failed(record):
+    return record.get("status") == "error"
+
+
 def main():
     parser = argparse.ArgumentParser(description="Extract text from born-digital NU contract/PO PDFs.")
     parser.add_argument("--limit", type=int, default=None,
@@ -537,6 +544,14 @@ def main():
                               "from the HTML answers, which may only have been an outage")
     args = parser.parse_args()
 
+    # The nightly wrapper holds data/.ocr.lock and passes it down; a run by hand used to
+    # skip it, so it could append to doc_text.jsonl while the night's run truncated a torn
+    # tail or extract_scope.py read it (audit M7). --status too: loading truncates.
+    with ocr_io.lock_or_exit():
+        run(args)
+
+
+def run(args):
     if args.extras:
         view_base, targets = extra_document_targets()
     else:
@@ -551,6 +566,13 @@ def main():
             if tok not in store
             or (args.retry_errors and store[tok].get("status") == "error")
             or (args.retry_non_pdf and never_proven_absent(store[tok]))]
+    # Without --retry-errors, an error is still tried again on later runs, a few times
+    # and a few hundred a run (ocr_io.retry_tokens), so one bad night is not permanent.
+    if not args.retry_errors:
+        queued = {tok for _dn, tok in todo}
+        doc_of = dict(targets)
+        todo += [(doc_of[tok], tok) for tok in ocr_io.retry_tokens(
+            (tok for _dn, tok in targets if tok not in queued), store, fetch_failed)]
     # Against the selected targets, not the whole checkpoint: with a --group or
     # --entities filter those differ, and reporting the checkpoint total would
     # claim work was done on documents this run has not looked at.
@@ -618,6 +640,7 @@ def main():
                     _, result = future.result()
                 except Exception as e:
                     result = {"status": "error", "detail": f"worker crashed: {e}"[:200], "doc": dn}
+                ocr_io.count_attempt(result, store.get(tok), fetch_failed)
                 counts[result["status"]] += 1
                 # Only classify_non_pdf() sets this, and only when the answer
                 # was not a file of any kind -- which is what an outage looks
@@ -639,7 +662,7 @@ def main():
     if not stopped_early:
         print(f"\nFinished this run's queue ({processed:,} documents).")
 
-    total = len(store) + processed  # store wasn't updated in-place; this run's items are on disk, not re-read
+    total = len(store) + processed - sum(1 for _dn, tok in todo if tok in store)  # store wasn't updated in-place; this run's items are on disk, not re-read
     print(f"\nThis run: {processed:,} documents processed.")
     if processed:
         for status, note in (

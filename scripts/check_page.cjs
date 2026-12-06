@@ -79,8 +79,11 @@ function serve() {
   return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server)));
 }
 
-async function open(browser, base, viewport, query) {
-  const context = await browser.newContext({ viewport });
+async function open(browser, base, viewport, query, forAxe) {
+  // bypassCSP only where axe-core is injected: the page's own policy (see
+  // scripts/page_csp.py) rightly refuses any script but its own. The selftest
+  // runs under the policy, so a page it would block fails there.
+  const context = await browser.newContext({ viewport, bypassCSP: !!forAxe });
   const page = await context.newPage();
   const errors = [];
   const external = [];
@@ -102,6 +105,16 @@ async function open(browser, base, viewport, query) {
 
 async function checkSelftest(browser, base) {
   const { context, page, errors } = await open(browser, base, VIEWPORTS.desktop, "?selftest=1");
+  // The script starts at once or never: a Content-Security-Policy whose hash is
+  // stale blocks it, and the page then sits on "Loading…" for every later wait.
+  const ran = await page.waitForFunction(() => document.getElementById("load-text").textContent !== "Loading…",
+    null, { timeout: 30000 }).then(() => true, () => false);
+  if (!ran) {
+    fail("the page's script never ran", errors.join("\n") ||
+      "still 'Loading…' after 30 s; is the Content-Security-Policy hash stale? (scripts/page_csp.py)");
+    await context.close();
+    return false;
+  }
   const done = await page.waitForFunction(() => {
     const r = document.getElementById("report");
     return r && /\n(all checks passed|\d+ CHECK\(S\) FAILED)\n/.test(r.textContent);
@@ -113,6 +126,7 @@ async function checkSelftest(browser, base) {
   await checkSearch(page);
   for (const e of errors) fail("page error during the selftest", e);
   await context.close();
+  return true;
 }
 
 // What a vendor search must and must not find. Names are ones the state publishes; each
@@ -165,10 +179,22 @@ const WHEN_CASES = [
   ["began365", 20261109, null],
 ];
 
+// [typed, bound]: null where the box's value is not a whole number this can read.
+const AMOUNT_CASES = [
+  ["50000", 50000], ["$50,000", 50000], ["1e6", 1000000], ["2.5E3", 2500],
+  ["-10", -10], [".5", 0.5], ["50k", null], ["1e", null], ["", null],
+];
+// [status index, raw end date, shown]: the placeholder reads differently once ended.
+const END_CASES = [
+  [false, 20991231, "open-ended"], [true, 20990101, "ended, date not recorded"],
+  [true, 20250630, "06/30/2025"],
+];
+
 async function checkSearch(page) {
-  const wrong = await page.evaluate(([vendors, marks, agencies, whens]) => {
+  const wrong = await page.evaluate(([vendors, marks, agencies, whens, amounts, ends]) => {
     const t = window.neContracts, out = [];
-    for (const name of ["vendorPlan", "vendorRanges", "markRanges", "agencyMatch", "whenRange"]) {
+    for (const name of ["vendorPlan", "vendorRanges", "markRanges", "agencyMatch", "whenRange",
+                        "amountBound", "endShown"]) {
       if (!t || typeof t[name] !== "function") return [`window.neContracts.${name} is not there`];
     }
     for (const [typed, name, want] of vendors) {
@@ -187,10 +213,19 @@ async function checkSearch(page) {
       const got = JSON.stringify(t.whenRange(name, day));
       if (got !== JSON.stringify(want)) out.push(`${name} from ${day}: ${got}, not ${JSON.stringify(want)}`);
     }
+    for (const [typed, want] of amounts) {
+      const n = t.amountBound(typed), got = isNaN(n) ? null : n;
+      if (got !== want) out.push(`amount "${typed}" reads as ${got}, not ${want}`);
+    }
+    for (const [expired, raw, want] of ends) {
+      const got = t.endShown(raw, expired);
+      if (got !== want) out.push(`end ${raw} (${expired ? "Expired" : "Active"}) shows "${got}", not "${want}"`);
+    }
     return out;
-  }, [VENDOR_CASES, MARK_CASES, AGENCY_CASES, WHEN_CASES]);
+  }, [VENDOR_CASES, MARK_CASES, AGENCY_CASES, WHEN_CASES, AMOUNT_CASES, END_CASES]);
   for (const w of wrong) fail("search matching", w);
-  console.log(`search: ${VENDOR_CASES.length + MARK_CASES.length + AGENCY_CASES.length + WHEN_CASES.length} ` +
+  console.log(`search: ${VENDOR_CASES.length + MARK_CASES.length + AGENCY_CASES.length + WHEN_CASES.length +
+    AMOUNT_CASES.length + END_CASES.length} ` +
     `known answers, ${wrong.length} wrong`);
 
   // The same thing through the page: the functions being right is no use if the filter
@@ -251,7 +286,7 @@ async function checkSearch(page) {
 }
 
 async function checkPage(browser, base, name) {
-  const { context, page, errors, external } = await open(browser, base, VIEWPORTS[name]);
+  const { context, page, errors, external } = await open(browser, base, VIEWPORTS[name], undefined, true);
   const loaded = await page.waitForFunction(() => !document.getElementById("scroller").hidden,
     null, { timeout: LOAD_MS }).then(() => true, () => false);
   if (!loaded) {
@@ -382,8 +417,9 @@ async function checkPage(browser, base, name) {
   const base = `http://127.0.0.1:${server.address().port}/`;
   const browser = await chromium.launch();
   try {
-    await checkSelftest(browser, base);
-    for (const name of Object.keys(VIEWPORTS)) await checkPage(browser, base, name);
+    if (await checkSelftest(browser, base)) {
+      for (const name of Object.keys(VIEWPORTS)) await checkPage(browser, base, name);
+    }
   } catch (e) {
     fail("the check itself failed", e && e.stack || e);
   } finally {

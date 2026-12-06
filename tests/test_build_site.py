@@ -598,6 +598,7 @@ def _build(monkeypatch, tmp_path, rows):
 
     monkeypatch.setattr(build_site, "DATA", paths)
     monkeypatch.setattr(build_site, "SCRAPE_META", str(tmp_path / "scrape_meta.json"))
+    monkeypatch.setattr(build_site, "DOCUMENTS_JSONL", str(tmp_path / "documents.jsonl"))
     monkeypatch.setattr(build_site, "incomplete_coverage", lambda: [])
     monkeypatch.setattr(build_site, "load_document_counts", lambda urls, _tokens: (
         [255] * len(urls), {}, {"checked": 0, "moved": 0, "gone": 0, "clamped": 0}))
@@ -1006,3 +1007,60 @@ def test_desc_as_of_is_absent_without_the_file_or_with_a_bad_one(tmp_path):
     bad.write_text("not a date")
     build_site.add_desc_as_of(meta, str(bad))
     assert "descAsOf" not in meta
+
+
+def _renamed(row, vendor, token, begin=None):
+    out = list(row)
+    out[4] = vendor
+    out[9] = out[9].replace("V=v1", f"V={token}")
+    if begin:
+        out[6] = begin
+    return out
+
+
+def test_an_expired_copy_under_an_older_vendor_name_is_dropped(monkeypatch, tmp_path, capsys):
+    """96329 at Health and Human Services: ST. MARY'S COMMUNITY HOSPITAL Expired beside
+    CHI HEALTH ST MARYS Active, one record under two vendor tokens (audit S1)."""
+    payload = _build(monkeypatch, tmp_path, [
+        _renamed(_row("96329", "Expired", "$2,045.00", "dn1"), "ST. MARY'S COMMUNITY HOSPITAL", "old"),
+        _renamed(_row("96329", "Active", "$2,045.00", "dn1"), "CHI HEALTH ST MARYS", "new"),
+    ])
+    assert payload["meta"]["count"] == 1
+    assert "renamed copies: 1 dropped, $2,045.00" in capsys.readouterr().out
+
+
+def test_a_reused_key_with_another_begin_date_is_two_records(monkeypatch, tmp_path):
+    """PRO-SERVICE-000: one key, two vendors, two date ranges. Both stay."""
+    payload = _build(monkeypatch, tmp_path, [
+        _renamed(_row("PRO-SERVICE-000", "Expired", "$1,426,190.00", "dn1"), "CHEM-AQUA INC", "a",
+                 begin="10/01/2022"),
+        _renamed(_row("PRO-SERVICE-000", "Active", "$562,500.00", "dn1"), "COMMONWEALTH ELEC", "b",
+                 begin="02/01/2023"),
+    ])
+    assert payload["meta"]["count"] == 2
+
+
+def test_a_link_to_a_document_the_state_withdrew_is_not_published(monkeypatch, tmp_path, capsys):
+    """D5: the record's page was read again and lists no document, so the CSV's View URL
+    points at nothing. The row is published as having none; another row keeps its link."""
+    import scrape
+
+    gone = _row("1454299", "Active", "$4,920.00", "dn1")
+    (tmp_path / "documents.jsonl").write_text(
+        json.dumps({"k": scrape.document_key(gone[9]), "n": 0, "seen": "2026-08-20"}) + "\n", encoding="utf-8")
+    payload = _build(monkeypatch, tmp_path, [gone, _row("300100", "Active", "$50.00", "dn2", tok="t2")])
+
+    assert [r[9] for r in payload["rows"]] == ["", "t2"]
+    assert "withdrawn docs: 1 row(s)" in capsys.readouterr().out
+
+
+def test_a_fresh_build_describes_every_row_sharing_a_view_url(monkeypatch, tmp_path):
+    """B3: two rows share a View URL. A fresh build used to describe only the row the
+    token was indexed under, so the other's description existed only when a previous
+    build carried it. Both get it now; only one claims the document."""
+    shared = _tok(7)
+    descriptions, _sources, documents = _carry(
+        monkeypatch, tmp_path, [shared, shared], [],
+        [{"tok": shared, "doc": "D", "source": "cover_sheet", "description": "Road salt"}])
+    assert descriptions == {0: b"Road salt", 1: b"Road salt"}
+    assert sorted(documents.values()) == sorted([0, NO_DOCUMENT])

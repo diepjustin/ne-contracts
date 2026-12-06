@@ -109,9 +109,14 @@ def test_every_scrape_step_has_a_time_budget_that_fits_the_job():
         m = re.search(r"--hours ([\d.]+)", run)
         assert m, "%s has no --hours budget" % dataset
         budgets.append(float(m.group(1)) * 60)
-    sweep = re.search(r"--sweep-expired .*--hours ([\d.]+)", step("Sweep newly Expired"))
+    sweep = re.search(r"--sweep-expired .*--hours ([\d.]+)", step("Sweep newly Expired purchase"))
     assert sweep, "the Expired sweep has no --hours budget"
     budgets.append(float(sweep.group(1)) * 60)
+    state = step("Sweep newly Expired state")
+    assert '--sweep-expired ${SINCE:+"$SINCE"} --hours "$hours"' in state
+    nightly = re.search(r"^ +hours=([\d.]+)$", state, re.M)
+    assert nightly, "the state sweep has no nightly --hours budget"
+    budgets.append(float(nightly.group(1)) * 60)
     second = re.search(r'scrape.py "\$dataset" --daily --hours ([\d.]+)', step("Second pass"))
     assert second, "the second pass has no --hours budget"
     budgets.append(float(second.group(1)) * 60 * 3)
@@ -314,3 +319,39 @@ def test_a_whole_missed_night_is_reported_at_the_end_of_the_run():
     last = step("Check that every dataset finished tonight")
     assert "MISSED: ${{ steps.gate.outputs.missed }}" in last
     assert "A night was never scraped" in last
+
+
+def test_only_main_publishes_unless_it_is_a_dry_run():
+    gate = code(step("Decide whether tonight still needs a scrape"))
+    assert "if [ \"$GITHUB_REF\" != 'refs/heads/main' ] && [ \"$DRY_RUN\" != 'true' ]; then" in gate
+
+
+def test_a_dry_run_publishes_no_release_and_prunes_nothing():
+    for name in ("Publish a data release for ne-connect", "Delete old hub-data releases (keep newest 3)",
+                 "Delete orphaned hub-data tags (keep newest 3)"):
+        assert "github.event.inputs.dry_run != 'true'" in step(name), name
+
+
+def test_the_release_is_named_for_the_night_and_an_incomplete_one_fails():
+    release = step("Publish a data release for ne-connect")
+    assert "NIGHT: ${{ steps.gate.outputs.night }}" in release
+    assert 'day="${NIGHT:0:10}"' in release
+    assert "::error title=Hub-data release incomplete::" in release
+    assert "::warning::$tag carries" not in release
+
+
+def test_a_guard_rail_rejection_lasts_until_cleared():
+    guard = step("Guard rail on tonight's diff")
+    assert "> data/.guard_rejected" in guard
+    assert "if [ -f data/.guard_rejected ]; then" in guard
+    assert "CLEAR: ${{ github.event.inputs.clear_guard_rejection }}" in guard
+
+
+def test_the_state_sweep_cannot_turn_the_run_red_yet():
+    """New in Dec 2026 and unproven against the live state grid: its failure is a warning."""
+    s = step("Sweep newly Expired state")
+    assert "continue-on-error: true" in s and "id: sweep_state" in s
+    report = step("Report a failed state Expired sweep")
+    assert "steps.sweep_state.outcome == 'failure'" in report
+    assert "::warning" in report and "exit 1" not in report
+    assert index("Sweep newly Expired purchase") < index("Sweep newly Expired state") < index("Second pass")

@@ -19,7 +19,7 @@ Compared with the start of the night, not with "now" or a fixed age, on purpose.
 threshold has to sit between a normal night (stamps minutes old) and a missed one (about 25
 hours), and the cron's own lateness (a fire can slip hours) eats that margin; "earlier than
 tonight began" has no margin to eat. A missed night is caught the first time it happens.
-Tonight is nightly_gate.py's noon-to-noon Central night. Until Oct 2026 this compared with
+Tonight is nightly_gate.py's Central night, 6 pm to 6 pm (noon to noon until Dec 2026). Until Oct 2026 this compared with
 the moment the run started, which a backup run cannot meet for a dataset the first run
 already finished: each scrape step now skips such a dataset rather than read it again.
 

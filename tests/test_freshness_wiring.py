@@ -115,7 +115,7 @@ def test_what_night_start_prints_is_one_the_check_reads(capsys):
     assert nightly_gate.main(["--night-start", "--now", "2026-10-27T08:13:00+00:00"]) == 0
     printed = capsys.readouterr().out.strip()
     assert check_scrape_stamps.parse_time(printed) == datetime.datetime.fromisoformat(
-        "2026-10-26T12:00:00-05:00")
+        "2026-10-26T18:00:00-05:00")
 
 
 def test_the_format_the_gate_writes_is_one_the_check_reads():

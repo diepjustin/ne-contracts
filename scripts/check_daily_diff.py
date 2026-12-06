@@ -17,7 +17,9 @@ Exit 1: something implausible found -- the workflow step fails, which is
 what stops the deploy from being dispatched and triggers GitHub's built-in
 scheduled-workflow-failure email. The report is cleared either way, so the
 next run starts counting from zero; the failure is on record in this run's
-logs. Note what that means: the rejected night is not re-examined tomorrow.
+logs. The rejected night is not re-examined tomorrow, but since Dec 2026 the
+rejection itself lasts: daily.yml writes data/.guard_rejected, and the site is
+not rebuilt until a person clears it (audit G1).
 Holding data back from the *site* was never the real protection -- the
 refusals inside scrape.py are, because they run where the write happens.
 
@@ -35,7 +37,7 @@ REPORT = os.path.join(ROOT, "data", "daily_diff_report.json")
 
 # Losing half an entity's active documents in a single day is far outside
 # plausible staggered-expiration churn -- contracts and purchase orders run
-# months to years with end dates spread across the calendar (see README.md's
+# months to years with end dates spread across the calendar (see docs/DATA.md's
 # data caveats), so natural single-day attrition should be a few percent at
 # most. A drop this size is much more likely a scrape failure (empty page
 # misread as zero results, a renamed/retired entity -- see

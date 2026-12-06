@@ -113,6 +113,21 @@ def ollama_available():
         return False
 
 
+def model_pulled():
+    """True when Ollama lists MODEL. A server without it answers every request with an
+    error, and before Dec 2026 each was recorded as that document's summary failing."""
+    try:
+        with urllib.request.urlopen("http://localhost:11434/api/tags", timeout=5) as resp:
+            names = {m.get("name") for m in json.loads(resp.read()).get("models", [])}
+    except (urllib.error.URLError, OSError, ValueError):
+        return False
+    return MODEL in names
+
+
+def failed(record):
+    return "error" in record
+
+
 def summarize(text):
     prompt = PROMPT_TEMPLATE.format(text=text[:MAX_INPUT_CHARS])
     payload = json.dumps({
@@ -252,11 +267,14 @@ def run(args):
         i, n = args.shard
         sources = {tok: v for tok, v in sources.items() if shard_of(tok, n) == i}
     todo = [tok for tok in sources if tok not in checkpoint]
+    retries = ocr_io.retry_tokens(sources, checkpoint, failed)
+    todo += retries
 
     if args.status:
         shard_note = f" (shard {args.shard[0]}/{args.shard[1]})" if args.shard else ""
         print(f"TOTAL_OCR_TEXT={len(sources):,} documents{shard_note}")
-        print(f"DONE={len(sources) - len(todo):,}  REMAINING={len(todo):,}")
+        print(f"DONE={len(sources) - len(todo) + len(retries):,}  REMAINING={len(todo) - len(retries):,}"
+              f"  RETRY={len(retries):,}")
         return 0
 
     if todo and not ollama_available():
@@ -264,9 +282,15 @@ def run(args):
               "`ollama serve` (and `ollama pull llama3.1:8b-instruct-q4_K_M` if the "
               "model isn't pulled yet). Nothing was written.", file=sys.stderr)
         sys.exit(1)
+    if todo and not model_pulled():
+        print(f"ERROR: Ollama is running but does not have {MODEL}. Run `ollama pull {MODEL}`. "
+              "Nothing was written.", file=sys.stderr)
+        sys.exit(1)
 
-    print(f"{len(sources):,} documents have OCR text, {len(sources) - len(todo):,} "
-          f"already summarized, {len(todo):,} remaining. Workers: {args.workers}.")
+    print(f"{len(sources):,} documents have OCR text, {len(sources) - len(todo) + len(retries):,} "
+          f"already summarized, {len(todo) - len(retries):,} remaining"
+          + (f", {len(retries):,} that failed before tried again" if retries else "")
+          + f". Workers: {args.workers}.")
 
     start = time.time()
     processed = 0
@@ -284,6 +308,7 @@ def run(args):
                     rec = future.result()
                 except Exception as e:
                     rec = {"error": f"worker crashed: {e}"[:200]}
+                ocr_io.count_attempt(rec, checkpoint.get(rec.get("tok")), failed)
                 if "error" in rec:
                     errors += 1
                 elif rec.get("unclear"):
@@ -301,7 +326,7 @@ def run(args):
 
     print(f"\nFinished: {processed:,} documents processed this run "
           f"({errors:,} errors, {unclear_count:,} marked unclear).")
-    print(f"Cumulative total on disk: {len(checkpoint) + processed:,} documents.")
+    print(f"Cumulative total on disk: {len(checkpoint) + processed - len(retries):,} documents.")
 
     # Exit 0 meant nothing: a night where Ollama answered every request with an
     # error looked exactly like a good one to launchd and to the wrapper.

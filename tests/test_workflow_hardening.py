@@ -135,9 +135,9 @@ def test_only_the_pages_deploy_job_can_deploy():
 def test_dependabot_watches_the_actions_and_the_python_requirements():
     text = read(".github", "dependabot.yml")
     assert "version: 2" in text
-    for ecosystem in ("github-actions", "pip"):
+    for ecosystem in ("github-actions", "pip", "npm"):
         assert "package-ecosystem: %s" % ecosystem in text
-    assert text.count("interval: weekly") == 2
+    assert text.count("interval: weekly") == 3
 
 
 def test_the_page_lint_runs_a_pinned_eslint():

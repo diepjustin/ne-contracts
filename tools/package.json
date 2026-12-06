@@ -1,0 +1,10 @@
+{
+  "name": "ne-contracts-tools",
+  "private": true,
+  "description": "The Node tools CI and pages.yml run against index.html: eslint (scripts/lint_page.py) and Playwright with axe-core (scripts/check_page.cjs). Installed with `npm ci --prefix tools` from the lockfile beside this, so every transitive package is pinned by hash.",
+  "devDependencies": {
+    "axe-core": "4.10.2",
+    "eslint": "10.10.0",
+    "playwright": "1.63.0"
+  }
+}

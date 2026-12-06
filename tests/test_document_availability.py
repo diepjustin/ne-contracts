@@ -39,7 +39,7 @@ def documents_page(*rows):
 LINK_PAGE = documents_page(doc_row("DOC1738782367", "150Kb", "aVw1%3D%3D"))
 
 # Shaped after UNL's Axon contract CW33053, which publishes nine documents
-# where this project captured one. See README.md, "Things that bit us".
+# where this project captured one. See docs/HISTORY.md.
 MULTI_PAGE = documents_page(doc_row("DOC2061661286", "2Mb", "eJUl%3D%3D"),
                             doc_row("DOC2061539553", "8Mb", "owmB%3D%3D"),
                             doc_row("DOC2074267252", "10Mb", "DDYa%3D%3D"))

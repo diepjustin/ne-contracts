@@ -13,12 +13,14 @@ file missing or unreadable, or this check failing in any way. Running twice is h
 (--daily resumes and the release is replaced); skipping a night is the failure this
 project keeps having, so every doubt resolves to "run".
 
-A night starts at **noon America/Chicago**, and lasts until the next noon. The entries are
-set for the evening, and the scheduler starts them hours late (the night's first run
-4.3-6.9 h after the first entry's time in Oct 2026, 6.7-8.1 h in early Nov, 11.8 h at
-worst), so a night's scrape lands anywhere from about 9 pm to the next morning --
-always inside one noon-to-noon window, and never near its edges. Two things
-that look simpler both lose real nights:
+A night starts at **6 pm America/Chicago**, and lasts until 6 pm the next day. It started
+at noon until Dec 2026, when the scheduler began starting the nightly 8-23 hours late: the
+1 Dec run began at 2:55 pm, counted as the 1 Dec night, and the 30 Nov night got no scrape
+at all. Under a 6 pm line that run is the 30 Nov night's, as it was meant to be, and a
+manual run in the afternoon no longer uses up the coming evening's night either (audit N1).
+The night's first run now comes from the Mac at 10:20 pm (scripts/trigger_nightly.sh), well
+inside the window; the cron entries are backups. Two things that look simpler both lose
+real nights:
 
 - "Which cron entry fired" (what this replaced, ci-07/sc-03): at today's delays the
   14 Mar 2027 spring-forward makes both entries skip, and the night is lost with two
@@ -56,17 +58,20 @@ import check_scrape_stamps  # noqa: E402
 CHICAGO = "America/Chicago"
 
 
+NIGHT_HOUR = 18
+
+
 def night_start(now):
-    """The most recent noon in Chicago at or before `now` (an aware datetime), as an aware datetime."""
+    """The most recent 6 pm in Chicago at or before `now` (an aware datetime), as an aware datetime."""
     from zoneinfo import ZoneInfo
 
     local = now.astimezone(ZoneInfo(CHICAGO))
-    noon = local.replace(hour=12, minute=0, second=0, microsecond=0)
-    if local < noon:
+    start = local.replace(hour=NIGHT_HOUR, minute=0, second=0, microsecond=0)
+    if local < start:
         # Aware arithmetic is wall-clock arithmetic, and zoneinfo works out the offset for the
-        # new date; no DST change happens anywhere near noon.
-        noon -= datetime.timedelta(days=1)
-    return noon
+        # new date; no DST change happens anywhere near 6 pm (they fall at 2 am).
+        start -= datetime.timedelta(days=1)
+    return start
 
 
 def missed_nights(stamps, now):
@@ -75,8 +80,9 @@ def missed_nights(stamps, now):
     Judged from the newest stamp of the three, before this run scrapes anything: if
     even that one is older than the start of last night, last night (and any before it
     back to that stamp's) went by without a finished scrape. In Dec 2026 GitHub started
-    the cron 17.6 h late on 1 Dec, after noon, so that run counted as the 1 Dec night
-    and the 30 Nov night got no scrape at all, while every run stayed green.
+    the cron 17.6 h late on 1 Dec, after the noon line nights then began at, so that run
+    counted as the 1 Dec night and the 30 Nov night got no scrape at all, while every run
+    stayed green.
     """
     tonight = night_start(now)
     moments = [check_scrape_stamps.parse_time(v) for v in stamps.values()]

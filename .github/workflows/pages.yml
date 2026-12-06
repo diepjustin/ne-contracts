@@ -44,6 +44,9 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # A normal build is about 4 minutes. Without a limit a stuck step held the
+    # runner for GitHub's 6-hour default (audit N5).
+    timeout-minutes: 30
     permissions:
       contents: read    # checkout, and gh release download
       actions: write    # the `gh cache delete` prune below
@@ -57,7 +60,7 @@ jobs:
           python-version: '3.12'
 
       - name: Install dependencies
-        run: pip install -r requirements.txt
+        run: pip install --require-hashes -r requirements.lock
 
       - name: Tests
         run: python3 -m pytest tests/ -q
@@ -69,15 +72,17 @@ jobs:
       # index.html is one self-contained file with no build step, so there is
       # no .js for eslint to read; lint_page.py cuts the inline script out into
       # .lint/, blank-padded so a reported line number is the line number in
-      # index.html, and runs a pinned eslint through npx. No package.json, no
-      # lockfile, no node_modules in the repo.
+      # index.html, and runs the eslint tools/package-lock.json pins, with every
+      # package it pulls in, by hash.
       #
       # It runs beside the tests because the tests cannot see this class of
       # bug: a local `var end` shadowing the module-level end-date column
       # blanked every End cell on the live site for months while the crc32
       # selftest passed, because the payload was correct and the page was not.
       - name: Lint the page
-        run: python3 scripts/lint_page.py
+        run: |
+          npm ci --prefix tools --no-audit --no-fund
+          python3 scripts/lint_page.py
 
       # Key the payload on what git says the inputs are, never on hashFiles
       # over the workspace. hashFiles returned a different digest on every
@@ -153,6 +158,20 @@ jobs:
           restore-keys: |
             ne-contracts-data-
           fail-on-cache-miss: true
+
+      # A night daily.yml's guard rail rejected leaves data/.guard_rejected in the
+      # cache it saves, and its flips are already in the CSVs. Until Dec 2026 the
+      # next build of anything -- a push to main, a manual run -- published them
+      # anyway (audit G1). Not until someone has looked and cleared it with
+      # daily.yml's clear_guard_rejection input.
+      - name: Refuse data the guard rail rejected
+        if: steps.decide.outputs.build == 'true'
+        run: |
+          if [ -f data/.guard_rejected ]; then
+            echo "::error title=Rejected data::the newest data/ cache holds a night the guard rail rejected; see daily.yml's clear_guard_rejection input"
+            cat data/.guard_rejected
+            exit 1
+          fi
 
       # Descriptions come from a 19-hour document download that will never live
       # in CI. scope.jsonl is its distilled output and small enough to fetch, so
@@ -339,15 +358,13 @@ jobs:
       # row without dropping focus, and axe must find no WCAG 2.1 AA violation, on a
       # desktop and a phone viewport. Until Oct 2026 only a person ran the selftest, so
       # a page that threw on load would have deployed green. The tools are installed
-      # outside the checkout at pinned versions, like lint_page.py's eslint, and never
-      # staged. See scripts/check_page.cjs.
+      # from tools/package-lock.json, like lint_page.py's eslint, and never staged.
+      # See scripts/check_page.cjs.
       - name: Check the staged page in a browser
         run: |
-          tools="$RUNNER_TEMP/page-check"
-          npm install --no-save --no-package-lock --no-audit --no-fund --prefix "$tools" \
-            playwright@1.63.0 axe-core@4.10.2
-          "$tools/node_modules/.bin/playwright" install --with-deps chromium
-          NODE_PATH="$tools/node_modules" node scripts/check_page.cjs _site
+          npm ci --prefix tools --no-audit --no-fund
+          tools/node_modules/.bin/playwright install --with-deps chromium
+          NODE_PATH=tools/node_modules node scripts/check_page.cjs _site
 
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
@@ -356,6 +373,8 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    # 10 Nov 2026 sat at "syncing_files" for 10 minutes; a fresh dispatch is the cure.
+    timeout-minutes: 20
     permissions:
       pages: write      # deploy-pages
       id-token: write   # deploy-pages proves its identity to Pages with an OIDC token

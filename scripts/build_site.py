@@ -43,6 +43,7 @@ import zlib
 from urllib.parse import urlparse, parse_qs, quote, unquote
 
 import ne_format
+from record_identity import record_key
 
 # Paths resolve against the project folder (the parent of scripts/), so the
 # scripts work no matter which directory they are invoked from. index.html and
@@ -63,6 +64,27 @@ OUT_JSON = os.path.join(OUT_DIR, "data.json")
 
 DETAIL_BASE = "https://statecontracts.nebraska.gov/Search/SearchDocuments"
 VIEW_BASE = "https://statecontracts.nebraska.gov/Search/ViewDocument?D="
+
+DOCUMENTS_JSONL = None   # data/documents.jsonl under ROOT, read when called
+
+
+def withdrawn_documents(path=None):
+    """document_key of every record whose latest documents.jsonl entry lists no document.
+
+    The CSV's View URL is what the record offered when it was scraped. When the backfill
+    or a later nightly read the record's page again and found nothing, the link points at
+    a document the state no longer publishes: 2,283 rows on 5 Dec 2026 (audit D5). The
+    build publishes those rows as having no document, so the page links to the state's
+    record page and says it publishes none, which is what the state shows now. The CSV is
+    left as it was scraped.
+    """
+    path = path or DOCUMENTS_JSONL or os.path.join(ROOT, "data", "documents.jsonl")
+    if not os.path.exists(path):
+        return set()
+    sys.path.insert(0, os.path.join(ROOT, "scripts"))
+    from scrape import load_documents  # noqa: E402
+    return {k for k, e in load_documents(path).items() if e.get("n") == 0}
+
 
 def load_document_counts(detail_urls, view_tokens):
     """(docCount column, row -> packed document list, drift report).
@@ -363,6 +385,7 @@ def copies(paths):
     """
     kept = {}
     active = {}
+    renamed = set()
     ordinal = 0
     for path in paths:
         with open(path, newline="", encoding="utf-8") as f:
@@ -372,14 +395,28 @@ def copies(paths):
                 ordinal += 1
                 if r["Status"] == "Active":
                     active[fingerprint] = (twin_key(r), r["Detail URL"])
+                    if r["Detail URL"]:
+                        renamed.add(rename_identity(r))
     keys = {key for key, _url in active.values()}
     urls = {url for _key, url in active.values() if url}
-    return kept, keys, urls
+    return kept, keys, urls, renamed
+
+
+def rename_identity(r):
+    """What an Active row and an Expired copy of it under an older vendor name share.
+
+    The state's Detail URL carries the vendor (record_identity.py), so a renamed record
+    left --daily's CSVs with the old copy Expired beside the new Active row: 83 records on
+    5 Dec 2026, each counted twice in every total and shown as ended under the old name
+    (audit S1). --daily now amends the row instead; these are the pairs from before. The
+    document number and Begin Date are part of it because the state reuses a few keys.
+    """
+    return (record_key(r["Detail URL"]), r["Document Number"], r["Begin Date"])
 
 
 def active_twin_keys(paths):
     """(twin_key of every Active row the build keeps, the Detail URLs of those rows)."""
-    _kept, keys, urls = copies(paths)
+    _kept, keys, urls, _renamed = copies(paths)
     return keys, urls
 
 
@@ -486,12 +523,18 @@ def main():
     # its own $313M), and the Active row is the current one: --daily now
     # rewrites an amended row and logs what moved to changes.jsonl, which is
     # where the history belongs, not in a second row the totals add up.
-    kept, twin_keys, active_urls = copies(DATA.values())
+    kept, twin_keys, active_urls, active_renamed = copies(DATA.values())
+    withdrawn = withdrawn_documents()
+    withdrawn_rows = 0
+    if withdrawn:
+        from scrape import document_key  # noqa: E402  (withdrawn_documents put scripts/ on the path)
     ordinal = -1
     twins = 0
     twin_amount = 0.0
     stale = 0
     stale_amount = 0.0
+    renames = 0
+    renames_amount = 0.0
 
     for path in DATA.values():
         with open(path, newline="", encoding="utf-8") as f:
@@ -511,6 +554,11 @@ def main():
                 if r["Status"] == "Expired" and r["Detail URL"] in active_urls:
                     stale += 1
                     stale_amount += to_amount(r["Amount"])
+                    continue
+                if (r["Status"] == "Expired" and r["Detail URL"]
+                        and rename_identity(r) in active_renamed):
+                    renames += 1
+                    renames_amount += to_amount(r["Amount"])
                     continue
 
                 ent = r["Entity Name"]
@@ -553,6 +601,9 @@ def main():
                 view = r["View URL"]
                 if view and not view.startswith(VIEW_BASE):
                     sys.exit(f"unexpected view URL shape: {view[:80]}")
+                if view and withdrawn and document_key(detail) in withdrawn:
+                    view = ""
+                    withdrawn_rows += 1
 
                 doc = r["Document Number"].encode("utf-8")
                 if len(doc) > 255:
@@ -676,8 +727,11 @@ def main():
         },
         "vendors": [name for name, _ in sorted(vendors.items(), key=lambda kv: kv[1])],
         "vtok": [vendor_tokens.get(i, "") for i in range(len(vendors))],
-        "rows": build_rows(columns, docs, dn_tokens, view_tokens),
     }
+    # The legacy row list is ~250 MB and 15 s at 766k rows, and only --emit-json uses it
+    # (audit B4); the binary payload is written from the columns.
+    if args.emit_json:
+        payload["rows"] = build_rows(columns, docs, dn_tokens, view_tokens)
 
     orig = sum(os.path.getsize(p) for p in DATA.values())
     if duplicates:
@@ -690,6 +744,12 @@ def main():
     if stale:
         print(f"stale twins   : {stale:,} dropped, ${stale_amount:,.2f} no longer counted twice "
               "(an older Expired copy of an Active row with the same Detail URL)")
+    if withdrawn_rows:
+        print(f"withdrawn docs: {withdrawn_rows:,} row(s) published with no document: the state's "
+              "page for the record lists none any more, so their old link would fail")
+    if renames:
+        print(f"renamed copies: {renames:,} dropped, ${renames_amount:,.2f} no longer counted twice "
+              "(an Expired copy of an Active record the state now shows under another vendor name)")
 
     if args.emit_json:
         verify_urls(payload["url"], payload["vtok"], payload["rows"], sources)
@@ -1391,6 +1451,10 @@ def load_descriptions(view_tokens, carry=True):
         return 0 if is_primary else 1 + position
 
     where = document_positions(view_tokens)
+    rows_of = collections.defaultdict(list)
+    for i, token in enumerate(view_tokens):
+        if token:
+            rows_of[token].append(i)
     # A carried row is placed and ranked by looking its source document up in
     # today's list, exactly as the scope.jsonl record that first described it
     # was -- so the rules below treat it as that record: the same document read
@@ -1428,22 +1492,31 @@ def load_descriptions(view_tokens, carry=True):
                 continue
             row, position, is_primary = found
             here = rank(is_primary, position)
-            # Strictly better wins; equal rank lets scope.jsonl overlay what was
-            # carried forward, which is the same document read more recently.
-            if row in best and best[row] < here:
-                continue
-            if row not in descriptions:
-                added += 1
-            descriptions[row] = record["description"].encode("utf-8")
             source = record.get("source") or ""
             if source and source not in DESC_SOURCE_CODE:
                 # A parser this build has never heard of. Publishing it as 0
                 # would say the row has no description while its text sits in
                 # the block beside it, so it is named "unknown" and counted.
                 unnamed[source] += 1
-            sources[row] = DESC_SOURCE_CODE.get(source, DESC_SOURCE_CODE["unknown"])
-            documents[row] = position
-            best[row] = here
+            # A View URL several rows share -- one record under two vendor names, or
+            # listed twice -- is described on all of them. document_positions keeps one
+            # row per token, so the others had a description only when the previous
+            # build carried one forward: 18 rows appeared or vanished with the cache
+            # (audit B3). A document other than the rows' own reaches only the row its
+            # record was filed under, as before.
+            for target in (rows_of.get(record["tok"], [row]) if is_primary else [row]):
+                # Strictly better wins; equal rank lets scope.jsonl overlay what was
+                # carried forward, which is the same document read more recently.
+                if target in best and best[target] < here:
+                    continue
+                if target not in descriptions:
+                    added += 1
+                descriptions[target] = record["description"].encode("utf-8")
+                sources[target] = DESC_SOURCE_CODE.get(source, DESC_SOURCE_CODE["unknown"])
+                # Only the row the document is filed under claims it: a sibling's own
+                # record may list it elsewhere or not at all (see the carry above).
+                documents[target] = position if target == row else ne_format.DESC_DOC_UNKNOWN
+                best[target] = here
 
     # Counted over what is published, carried or not. It used to count only
     # rows new to this build, so a carried build printed nothing here -- and

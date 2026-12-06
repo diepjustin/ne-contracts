@@ -49,7 +49,7 @@ jobs:
           python-version: '3.12'
 
       - name: Install dependencies
-        run: pip install -r requirements.txt
+        run: pip install --require-hashes -r requirements.lock
 
       - name: Tests
         run: python3 -m pytest tests/ -q
@@ -59,7 +59,9 @@ jobs:
           node-version: '22'
 
       - name: Lint the page
-        run: python3 scripts/lint_page.py
+        run: |
+          npm ci --prefix tools --no-audit --no-fund
+          python3 scripts/lint_page.py
 
       # pages.yml's browser check of the page (scripts/check_page.cjs), on this PR's
       # index.html against the payload the site was last built from: pages.yml saves it
@@ -92,8 +94,6 @@ jobs:
             echo "::notice title=Page check skipped::this PR changes build_site.py, so the cached payload is not its build; pages.yml checks the new build before it deploys"
             exit 0
           fi
-          tools="$RUNNER_TEMP/page-check"
-          npm install --no-save --no-package-lock --no-audit --no-fund --prefix "$tools" \
-            playwright@1.63.0 axe-core@4.10.2
-          "$tools/node_modules/.bin/playwright" install --with-deps chromium
-          NODE_PATH="$tools/node_modules" node scripts/check_page.cjs .
+          npm ci --prefix tools --no-audit --no-fund
+          tools/node_modules/.bin/playwright install --with-deps chromium
+          NODE_PATH=tools/node_modules node scripts/check_page.cjs .

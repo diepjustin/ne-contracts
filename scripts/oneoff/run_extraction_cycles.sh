@@ -5,10 +5,10 @@
 # at any point -- extract_text.py checkpoints to data/doc_text.json after
 # every 10 documents and resumes from there.
 #
-# Usage: scripts/run_extraction_cycles.sh [work_hours] [pause_minutes]
+# Usage: scripts/oneoff/run_extraction_cycles.sh [work_hours] [pause_minutes]
 
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 
 WORK_HOURS="${1:-3}"
 PAUSE_MINUTES="${2:-30}"

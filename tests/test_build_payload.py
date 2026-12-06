@@ -565,3 +565,36 @@ def test_a_verified_build_replaces_the_previous_one(site):
     outdir = site.build()
     assert manifest_bytes(site) != previous
     assert os.path.basename(outdir) == ne_format.read_payload(outdir)[4]["buildId"]
+
+
+# --- the two attach-only modes (audit T4) ------------------------------------------------
+#
+# Neither runs in a workflow: they are for attaching newly published descriptions or
+# summaries to a build already live, by hand, without re-reading the CSVs. These pin that
+# they still work against the payload a full build writes today.
+
+def test_descriptions_can_be_attached_to_a_build_that_had_none(site):
+    described_site(site)
+    os.remove(site.root / "data" / "scope.jsonl")
+    outdir = site.build()
+    assert not any(ne_format.read_desc_blocks(outdir, 4))
+
+    first = quote(b64(1), safe="")
+    site.jsonl("scope.jsonl", [{"tok": first, "doc": "1454299", "source": "cover_sheet",
+                                "description": "Resurfacing of Highway 30 near Kearney."}])
+    site.run("--descriptions-only")
+    blocks = ne_format.read_desc_blocks(outdir, 4)
+    assert b"Resurfacing of Highway 30 near Kearney." in blocks
+
+
+def test_ai_summaries_can_be_attached_to_a_build_that_had_none(site):
+    described_site(site)
+    os.remove(site.root / "data" / "ai_summaries.jsonl")
+    outdir = site.build()
+    assert not any(ne_format.read_ai_blocks(outdir, 4))
+
+    second = quote(b64(2), safe="")
+    site.jsonl("ai_summaries.jsonl", [{"tok": second, "doc": "1454300", "model": MODEL, "seconds": 1.0,
+                                       "unclear": False, "summary": "A roofing contract."}])
+    site.run("--ai-summaries-only")
+    assert b"A roofing contract." in ne_format.read_ai_blocks(outdir, 4)

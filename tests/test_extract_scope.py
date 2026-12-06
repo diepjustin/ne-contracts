@@ -475,7 +475,7 @@ def test_a_document_with_no_services_clause_is_left_undescribed():
 # Labels are emitted as one run and values as another, so the description sits
 # dozens of lines from its own label and only its position identifies it. Each
 # test below is a failure mode found by checking 100 real documents against
-# their PDF's own geometry -- see README.md, "Descriptions".
+# their PDF's own geometry -- see docs/DATA.md, "Descriptions".
 
 FORM_LABELS_BLOCK = """UNIVERSITY OF NEBRASKA
 CONTRACT COVER SHEET
@@ -646,3 +646,22 @@ def test_line_items_beat_the_bureau_sentence():
     source, description, items = extract_scope.describe(both)
     assert source == "line_items"
     assert description == "LABOR FOR BUILDING 14'X20' STORAGE GARAGE"
+
+
+def test_a_description_running_into_the_cut_drops_the_partial_line_and_says_so(tmp_path, monkeypatch):
+    """M3: extract_text.py kept the first 4,000 characters, cut mid-word. The partial last
+    line goes, and a description that runs to the cut ends with an ellipsis and says
+    partial; one from a clipped text that ends well before the cut is left alone."""
+    running = ("This item involved a direct purchase which did not result in a contract.\n"
+               "Call 402-555-0100 for the full list of goods.\nAnd more of the li")
+    doc_text, out = tmp_path / "doc_text.jsonl", tmp_path / "scope.jsonl"
+    with open(doc_text, "w", encoding="utf-8") as f:
+        for tok, text in (("A", running), ("B", COVER_SHEET + "\nlots of later text, cut mid-wo")):
+            f.write(json.dumps({"tok": tok, "data": {"status": "text", "doc": tok, "text": text,
+                                                      "clipped": True}}) + "\n")
+    run_main(monkeypatch, doc_text, out)
+    records = {r["tok"]: r for r in map(json.loads, out.read_text().splitlines())}
+    assert records["A"]["description"].endswith("full list of goods. …")
+    assert "And more" not in records["A"]["description"] and records["A"]["partial"] is True
+    assert records["B"]["description"] == "Coaches Replay system to be used by MBB."
+    assert "partial" not in records["B"]

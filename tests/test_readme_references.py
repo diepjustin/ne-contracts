@@ -21,6 +21,9 @@ def read(*parts):
 
 README = read("README.md")
 INDEX = read("index.html")
+# The README's reader caveats and its history moved to docs/ in Dec 2026 (audit T2).
+DOCS = {name: read(*name.split("/")) for name in ("README.md", "docs/DATA.md", "docs/HISTORY.md")}
+ALL_DOCS = "\n".join(DOCS.values())
 
 # Workflows the README names that belong to other repositories, on purpose: it
 # cites them to rule out a suspect for the scheduler's lateness.
@@ -68,25 +71,42 @@ def test_repeated_headings_are_numbered():
 
 # --- anchors ------------------------------------------------------------------------------
 
-def test_every_readme_anchor_the_page_links_to_exists():
-    linked = set(re.findall(r"README\.md#([\w\-]+)", INDEX))
-    assert linked, "index.html no longer links into the README; if that is intended, drop this test"
-    missing = sorted(linked - anchors(README))
-    assert not missing, "index.html links to README headings that do not exist: %s" % missing
+def test_every_docs_anchor_the_page_links_to_exists():
+    linked = re.findall(r"blob/main/((?:docs/)?[\w]+\.md)#([\w\-]+)", INDEX)
+    assert linked, "index.html no longer links into the docs; if that is intended, drop this test"
+    missing = sorted((name, anchor) for name, anchor in linked
+                     if name not in DOCS or anchor not in anchors(DOCS[name]))
+    assert not missing, "index.html links to headings that do not exist: %s" % missing
 
 
-def test_every_link_inside_the_readme_to_one_of_its_own_headings_resolves():
-    linked = set(re.findall(r"\]\(#([\w\-]+)\)", README))
-    assert linked, "no in-README links left; if that is intended, drop this test"
-    missing = sorted(linked - anchors(README))
-    assert not missing, "README links to headings it does not have: %s" % missing
+def test_the_page_links_its_caveats_to_where_they_live_now():
+    assert "blob/main/docs/DATA.md#caveats-worth-knowing-before-you-quote-it" in INDEX
+
+
+def test_every_link_between_the_docs_resolves():
+    """Own headings (#x) and each other's (docs/DATA.md#x, ../README.md#x)."""
+    checked = 0
+    for name, text in DOCS.items():
+        here = os.path.dirname(name)
+        for target, anchor in re.findall(r"\]\(((?:[\w./]+\.md)?)#([\w\-]+)\)", text):
+            path = os.path.normpath(os.path.join(here, target)) if target else name
+            assert path in DOCS, "%s links to %s, which is not one of the docs" % (name, target)
+            assert anchor in anchors(DOCS[path]), "%s links to %s#%s, which has no such heading" % (
+                name, path, anchor)
+            checked += 1
+    assert checked, "no links between the docs left; if that is intended, drop this test"
+
+
+def test_every_doc_the_readme_points_at_exists():
+    for target in re.findall(r"\]\((docs/[\w]+\.md)\)", README):
+        assert os.path.exists(os.path.join(ROOT, target)), target
 
 
 # --- workflows -----------------------------------------------------------------------------
 
 def test_every_workflow_the_readme_names_exists():
     workflows = set(os.listdir(os.path.join(ROOT, ".github", "workflows")))
-    named = set(re.findall(r"[\w\-]+\.yml", README)) - OTHER_REPOSITORIES
+    named = set(re.findall(r"[\w\-]+\.yml", ALL_DOCS)) - OTHER_REPOSITORIES
     assert named, "the README no longer names a workflow; if that is intended, drop this test"
     missing = sorted(named - workflows)
     assert not missing, "README names workflow file(s) that are not in .github/workflows: %s" % missing
@@ -97,4 +117,4 @@ def test_the_other_repository_allowlist_stays_honest():
     workflows = set(os.listdir(os.path.join(ROOT, ".github", "workflows")))
     for name in OTHER_REPOSITORIES:
         assert name not in workflows, "%s exists here now; remove it from OTHER_REPOSITORIES" % name
-        assert name in README, "README no longer mentions %s; remove it from OTHER_REPOSITORIES" % name
+        assert name in ALL_DOCS, "README no longer mentions %s; remove it from OTHER_REPOSITORIES" % name

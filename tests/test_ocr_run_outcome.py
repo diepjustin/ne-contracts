@@ -42,6 +42,7 @@ def summaries(tmp_path, monkeypatch, lock):
     monkeypatch.setattr(gas, "IN_JSONL", str(src))
     monkeypatch.setattr(gas, "OUT_JSONL", str(out))
     monkeypatch.setattr(gas, "ollama_available", lambda: True)
+    monkeypatch.setattr(gas, "model_pulled", lambda: True)
     monkeypatch.setattr(sys, "argv", ["generate_ai_summaries.py", "--workers", "2"])
     return src, out
 
@@ -185,3 +186,57 @@ def test_ocr_status_exits_75_while_another_run_holds_the_lock(pilot, monkeypatch
 ])
 def test_what_counts_as_a_failed_document(record, failed):
     assert ocr_pilot.record_failed(record) is failed
+
+
+# --- retrying what failed (audit M4) -------------------------------------------------------
+
+def test_a_failed_summary_is_tried_again_and_stops_after_three_attempts(summaries, monkeypatch):
+    src, out = summaries
+    src.write_text(ocr_line("a", text="a") + ocr_line("b", text="b"))
+    fake_model(monkeypatch, failing={"a"})
+    for _night in range(4):
+        run_main(gas)
+    records = [json.loads(line) for line in out.read_text().splitlines()]
+    tried = [r for r in records if r["tok"] == "a"]
+    assert [r.get("attempts") for r in tried] == [1, 2, 3], "three tries, then left alone"
+    assert len([r for r in records if r["tok"] == "b"]) == 1, "a good summary is never redone"
+
+
+def test_a_summary_that_failed_once_is_replaced_when_the_model_answers(summaries, monkeypatch):
+    src, out = summaries
+    src.write_text(ocr_line("a", text="a"))
+    fake_model(monkeypatch, failing={"a"})
+    run_main(gas)
+    fake_model(monkeypatch)
+    assert run_main(gas) == 0
+    last = json.loads(out.read_text().splitlines()[-1])
+    assert last["summary"] == "A contract for road salt." and "attempts" not in last
+
+
+def test_retries_are_capped_a_run():
+    checkpoint = {str(i): {"error": "x"} for i in range(10)}
+    checkpoint["9"]["attempts"] = 3
+    failed = lambda r: "error" in r  # noqa: E731
+    assert ocr_io.retry_tokens(list(checkpoint), checkpoint, failed, limit=4) == ["0", "1", "2", "3"]
+    assert "9" not in ocr_io.retry_tokens(list(checkpoint), checkpoint, failed)
+
+
+def test_a_server_without_the_model_stops_the_run_before_anything_is_written(summaries, monkeypatch):
+    src, out = summaries
+    src.write_text(ocr_line("a"))
+    monkeypatch.setattr(gas, "model_pulled", lambda: False)
+    assert run_main(gas) == 1
+    assert not out.exists() or out.read_text() == ""
+
+
+def test_the_scanned_list_streams_doc_text_and_keeps_the_newest_entry(tmp_path):
+    """M6: three fields per document, not its text; a re-read document counts as it was last read."""
+    path = tmp_path / "doc_text.jsonl"
+    lines = [{"tok": "a", "data": {"status": "scanned", "doc": "A", "pages": 2}},
+             {"tok": "b", "data": {"status": "text", "doc": "B", "pages": 1, "text": "x" * 100}},
+             {"tok": "c", "data": {"status": "scanned", "doc": "C", "pages": 5}},
+             {"tok": "a", "data": {"status": "text", "doc": "A", "pages": 2, "text": "read now"}}]
+    path.write_text("".join(json.dumps(line) + "\n" for line in lines) + '{"tok": "d", "da')
+    found = ocr_pilot.scanned_documents(str(path))
+    assert list(found) == ["a", "b", "c"]
+    assert [v for v in found.values() if v] == [("C", "c", 5)]

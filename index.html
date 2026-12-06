@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-P8kTV5fRECsLGkV3wi8U7ZBEOhlATHxiSJY/3vdXaVA='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Nebraska State Contracts &amp; Purchase Orders</title>
 <meta name="description" content="Searchable database of Nebraska state agency and university contracts and purchase orders from the Nebraska State Contracts Database.">
@@ -333,6 +334,14 @@
   thead th .sort { all: unset; cursor: pointer; }
   thead th .sort:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   td { padding: 7px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  /* A whole number of pixels per row, which the virtualised table counts on.
+     Padding, line height and the status pill came to 37.5px, which Chromium
+     drew as alternating 37 and 37.5 deep in the list while the script assumed
+     33, so the last records could not be scrolled into view (audit F3). A
+     cell's height is a minimum, so this rounds that up to 38. */
+  @media (min-width: 721px) {
+    #scroller tbody tr[data-row] > td { height: 38px; box-sizing: border-box; }
+  }
   tbody tr:nth-child(even) { background: var(--row-alt); }
   tbody tr:hover { background: var(--panel); }
   /* Rows become keyboard-operable (tabindex) only once there is
@@ -651,7 +660,7 @@
   Public records from the Nebraska Department of Administrative Services, published under
   <a href="https://nebraskalegislature.gov/laws/statutes.php?statute=84-602.04" target="_blank" rel="noopener">Neb. Rev. Stat. § 84-602.04</a>.
   Amounts are as the state recorded them. Active records are re-read nightly, so an amendment
-  shows up the night it appears; an expired record keeps the values it had when last collected. <a href="https://github.com/diepjustin/ne-contracts/blob/main/README.md#caveats-worth-knowing-before-you-quote-it" target="_blank" rel="noopener">What is in this data, and what is not</a>.
+  shows up the night it appears; an expired record keeps the values it had when last collected. <a href="https://github.com/diepjustin/ne-contracts/blob/main/docs/DATA.md#caveats-worth-knowing-before-you-quote-it" target="_blank" rel="noopener">What is in this data, and what is not</a>.
 </footer>
 
 <script>
@@ -662,13 +671,30 @@
   // staging/ is this same file with "../" here, and nothing else changed.
   var BASE = "";
 
-  // A row's height, which the virtualised table depends on being exact: 33px
-  // as a table row, CARD_H as a phone card (see the second max-width: 720px
-  // rule). Re-read whenever the window crosses that width.
-  var TABLE_ROW_H = 33, CARD_H = 70, BUF = 8;
+  // A row's height, which the virtualised table depends on being exact: 38px
+  // as a table row (the min-width: 721px rule on its cells), CARD_H as a phone
+  // card (see the second max-width: 720px rule). Re-read whenever the window
+  // crosses that width, and checked against a drawn row by measureRow().
+  var TABLE_ROW_H = 38, CARD_H = 70, BUF = 8;
   var narrow = window.matchMedia ? window.matchMedia("(max-width: 720px)") : null;
   var ROW_H = narrow && narrow.matches ? CARD_H : TABLE_ROW_H;
   function rowHeight() { ROW_H = narrow && narrow.matches ? CARD_H : TABLE_ROW_H; }
+
+  // ...and the height a drawn row really has, which is what the arithmetic must
+  // use. The stylesheet does not pin it: padding, line height and the status pill
+  // made a desktop row 37.5px in Chromium while this said 33, so in the default
+  // list the last 3-7 records could never be scrolled into view (audit F3, Nov
+  // 2026). Fonts differ by browser, so it is measured rather than restated. Only
+  // a real difference re-renders, so this settles after one pass.
+  function measureRow() {
+    var probe = tbody.querySelector("tr[data-row]");
+    if (!probe) return;
+    var got = probe.getBoundingClientRect().height;
+    if (!(got > 10) || Math.abs(got - ROW_H) < 0.25) return;
+    if (narrow && narrow.matches) CARD_H = got; else TABLE_ROW_H = got;
+    ROW_H = got;
+    requestAnimationFrame(render);
+  }
 
   // Browsers cap how tall one element may be -- Chrome at 2^24 px. All 738,195
   // rows at 33 px is 24.4 million, so spacer rows sized to the true height get
@@ -698,7 +724,7 @@
   // Columns are typed-array views over the fetched buffers, never copies: the
   // whole point of the format is that the bytes off the wire are already the
   // arrays we filter on.
-  var dir = "", meta = null, N = 0;
+  var dir = "", meta = null, N = 0, loadFailed = false;
   var vendorIdx, begin, end;                                       // Int32Array
   var amount;                                                      // Float64Array
   var statusCol, entityCol, typeCol, adnIdx, viewPresent, docLen, docCount;  // Uint8Array
@@ -945,8 +971,35 @@
   function need(cond, msg) { if (!cond) throw new Error(msg); }
 
   function ok(r) {
-    if (!r.ok) throw new Error(r.url.replace(/.*\//, "") + " — HTTP " + r.status);
+    if (!r.ok) {
+      if (r.status === 404) checkForNewBuild();
+      throw new Error(r.url.replace(/.*\//, "") + " — HTTP " + r.status);
+    }
     return r;
+  }
+
+  // A tab left open across a deploy still asks for the build folder it loaded,
+  // which the deploy deleted: descriptions, summaries, document lists and the
+  // description search all failed with "HTTP 404" until a reload, and nothing
+  // said why (audit F4). On a 404, ask manifest.json whether a newer build is
+  // up, and if it is, say so once, with a way to reload.
+  var newBuildNoted = false;
+  function checkForNewBuild() {
+    if (newBuildNoted || !dir) return;
+    fetch(BASE + "manifest.json", { cache: "no-store" }).then(asJson).then(function (mf) {
+      if (newBuildNoted || !mf || !mf.dir || mf.dir + "/" === dir) return;
+      newBuildNoted = true;
+      var note = document.createElement("span");
+      note.className = "url-note";
+      note.setAttribute("role", "status");
+      note.textContent = "The data was updated since this page loaded. ";
+      var again = document.createElement("button");
+      again.type = "button";
+      again.textContent = "Reload";
+      again.addEventListener("click", function () { location.reload(); });
+      note.appendChild(again);
+      $("status-bar").appendChild(note);
+    }).catch(function () { /* the 404 itself is already reported */ });
   }
 
   function asJson(r) { return ok(r).json(); }
@@ -1012,7 +1065,10 @@
         RESIDENT.forEach(function (f) { total += bytesOf(f); });
         function tick(n) {
           got += n;
-          if (!total) return;
+          // Once one file has failed, the others still streaming must not write
+          // "Loading ... MB" back over the error: the page used to look frozen
+          // mid-load instead of saying what broke (audit F5).
+          if (!total || loadFailed) return;
           $("bar").style.width = (Math.min(1, got / total) * 100).toFixed(1) + "%";
           $("load-text").textContent =
             "Loading " + N.toLocaleString() + " records — " +
@@ -1473,8 +1529,11 @@
   // prefix that looks like it was.
   function amountBound(text) {
     var clean = String(text).replace(/[$,\s]/g, "");
-    if (!/^-?(\d+\.?\d*|\.\d+)$/.test(clean)) return NaN;
-    return parseFloat(clean);
+    // An exponent too: a number box accepts "1e6" and hands it over as typed,
+    // and this used to call it no bound while the box showed one (audit F7).
+    if (!/^-?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(clean)) return NaN;
+    var n = Number(clean);
+    return isFinite(n) ? n : NaN;
   }
 
   // What the last apply() filtered and sorted by, and how many rows it kept.
@@ -1627,7 +1686,11 @@
     var top = scroller.scrollTop;
     // On the very first paint the scroller was just unhidden and layout has not
     // flushed, so clientHeight reads 0 and we would render only BUF rows.
-    var h = scroller.clientHeight || window.innerHeight;
+    // Less the sticky header, which sits inside the scroller: rows only ever
+    // show under it. Counting it as row space left the last rows a header's
+    // height below the reachable bottom (audit F3).
+    var thead = scroller.querySelector("thead");
+    var h = (scroller.clientHeight || window.innerHeight) - (thead ? thead.offsetHeight : 0);
     var full = view.length * ROW_H;
 
     // Under the cap a scrolled pixel is a listed pixel. Over it, the spacers
@@ -1670,8 +1733,13 @@
       // panel it opens is a live region that reads itself out.
       html += '<tr data-row="' + id + '"' + (id === picked ? ' class="picked" aria-current="true"' : '') +
         ((hasDesc || hasAi) ? ' tabindex="0" aria-describedby="row-hint"' : '') + ">" +
+        // One Tab stop per row, not two: where the row itself takes focus, its
+        // link is left out of the Tab order (the panel Enter opens lists every
+        // document, links included). Two stops per row made a keyboard reader
+        // press Tab twice as often as there are rows (audit F8).
         '<td class="doc"><a data-row="' + id + '" href="' + esc(permalink(id)) +
-          '" target="_blank" rel="noopener">' + highlight(docStr(id)) + "</a>" +
+          '" target="_blank" rel="noopener"' + ((hasDesc || hasAi) ? ' tabindex="-1"' : "") + ">" +
+          highlight(docStr(id)) + "</a>" +
           (oddCol[id] ? '<span class="odd-flag" data-extra role="img" aria-label="Source oddity: ' +
             esc(oddityText(oddCol[id], begin[id], end[id])) + '" title="As published by the state: ' +
             esc(oddityText(oddCol[id], begin[id], end[id])) + '">⚠\uFE0E</span>' : "") + "</td>" +
@@ -1702,6 +1770,7 @@
       if (from) keep = { row: from.dataset.row, link: had.tagName === "A" };
     }
     tbody.innerHTML = html;
+    measureRow();
     if (keep) {
       var back = tbody.querySelector('tr[data-row="' + keep.row + '"]');
       if (back && keep.link) back = back.querySelector("a[data-row]");
@@ -2122,7 +2191,7 @@
   // the 118,843 blanks and false for the other 29,663 -- documents with a
   // perfectly good text layer that our own parsers failed to read. Guessing a
   // cause put a wrong statement under a quarter of them; the honest sentence
-  // is shorter anyway. See README.md, "Things that bit us".
+  // is shorter anyway. See docs/HISTORY.md.
   function whyBlank(id) {
     if (!viewPresent[id]) return "The state publishes no document for this record.";
     // Descriptions come from a job that runs apart from the nightly scrape, so
@@ -2750,6 +2819,10 @@
       if (ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
       ev.preventDefault();
       var w = window.open("", "_blank"), fallback = a.href;
+      // A tab opened this way keeps window.opener, so the page it lands on
+      // (the state's) could navigate this one. rel=noopener on the link does
+      // not reach a window.open() (audit X3).
+      if (w) w.opener = null;
       resolveLink(a).then(function (u) {
         if (w) w.location = u; else window.open(u, "_blank");
       }, function () {
@@ -3377,6 +3450,17 @@
       if (value === null || value === "") return;
       if (known) s[name] = value; else ignored.push(name + " “" + value + "”");
     }
+    // A link's amounts go into number boxes, which silently empty a value
+    // such as "50,000" or "$1M". Read them the way the boxes' own values are
+    // read, write back the plain number, and name any that cannot be read
+    // (audit F7).
+    ["min", "max"].forEach(function (name) {
+      var raw = s[name];
+      s[name] = "";
+      if (!raw) return;
+      var n = amountBound(raw);
+      take(name, isNaN(n) ? raw : String(n), !isNaN(n));
+    });
     var type = params.get("type");
     take("type", type, meta.typeGroups.indexOf(type) >= 0);
     var status = params.get("status");
@@ -3553,7 +3637,15 @@
     // said rather than dropped: a link to a renamed agency showing every
     // agency's rows would put the wrong total under the right heading.
     var read = stateFrom(landed);
+    // The boxes are on screen while the data loads, and a reader types into
+    // them; showState() used to wipe that (audit F6). What the link left empty
+    // keeps what the reader typed.
+    var typed = {};
+    ["q", "y0", "y1", "min", "max"].forEach(function (id) {
+      if ($(id).value) typed[id] = $(id).value;
+    });
     showState(read.state);
+    Object.keys(typed).forEach(function (id) { if (!$(id).value) $(id).value = typed[id]; });
     if (read.ignored.length) {
       var note = document.createElement("span");
       note.id = "url-note";
@@ -3622,7 +3714,10 @@
     var drawn = start();
     if (report) return Promise.resolve(drawn).then(selftest);
   })["catch"](function (e) {
-    $("load-text").textContent = "Could not load the data — " + e.message;
+    loadFailed = true;
+    $("load-text").setAttribute("role", "alert");
+    $("load-text").textContent = "Could not load the data — " + e.message +
+      ". Reload the page to try again.";
     $("bar-track").hidden = true;
     $("count").textContent = "";
   });

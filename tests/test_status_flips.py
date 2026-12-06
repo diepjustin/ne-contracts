@@ -172,6 +172,7 @@ def night(monkeypatch, tmp_path, rows, search, entities=(CAMPUS, OTHER), only=No
                 return today
         monkeypatch.setattr(scrape, "datetime", types.SimpleNamespace(
             date=Day, datetime=datetime.datetime, timedelta=datetime.timedelta))
+        monkeypatch.setattr(scrape, "night_key", lambda now=None: today.isoformat())
     scrape.run_daily(argparse.Namespace(dataset="contract", entity=list(only) if only else None,
                                         hours=None, accept_strays=accept_strays))
     monkeypatch.setattr(scrape, "datetime", __import__("datetime"))
@@ -373,6 +374,12 @@ def test_the_proportional_refusal_boundaries(known, seen, refused):
 # having looked at it. Nothing pinned the date check: inverting it, or dropping
 # it, left every test passing.
 
+def _tonight():
+    """The night a progress file written now belongs to (the night that began at 6 pm Central)."""
+    import datetime
+    return datetime.date.fromisoformat(scrape.night_key())
+
+
 def _progress(path, day, entities):
     path.write_text(json.dumps({"date": day.isoformat(), "done_entities": sorted(entities)}),
                     encoding="utf-8")
@@ -388,7 +395,7 @@ def test_progress_from_yesterday_is_ignored(tmp_path):
     import datetime
 
     path = tmp_path / "progress.json"
-    _progress(path, datetime.date.today() - datetime.timedelta(days=1), {CAMPUS})
+    _progress(path, _tonight() - datetime.timedelta(days=1), {CAMPUS})
     assert scrape.load_daily_progress(str(path)) == set()
 
 
@@ -396,7 +403,7 @@ def test_progress_dated_today_is_resumed(tmp_path):
     import datetime
 
     path = tmp_path / "progress.json"
-    _progress(path, datetime.date.today(), {CAMPUS})
+    _progress(path, _tonight(), {CAMPUS})
     assert scrape.load_daily_progress(str(path)) == {CAMPUS}
 
 
@@ -419,7 +426,7 @@ def test_yesterdays_progress_does_not_suppress_tonights_scan(monkeypatch, tmp_pa
 
     (tmp_path / "data").mkdir()
     _progress(tmp_path / "data" / "contract_daily_progress.json",
-              datetime.date.today() - datetime.timedelta(days=1), {CAMPUS, OTHER})
+              _tonight() - datetime.timedelta(days=1), {CAMPUS, OTHER})
     rows = [row(n) for n in range(10)] + [row(99, OTHER)]
     out = night(monkeypatch, tmp_path, rows,
                 {CAMPUS: [listed(n) for n in range(9)], OTHER: [listed(99, OTHER)]})
@@ -435,7 +442,7 @@ def test_todays_progress_makes_a_retry_skip_the_entities_already_done(monkeypatc
     import datetime
 
     (tmp_path / "data").mkdir()
-    _progress(tmp_path / "data" / "contract_daily_progress.json", datetime.date.today(), {CAMPUS})
+    _progress(tmp_path / "data" / "contract_daily_progress.json", _tonight(), {CAMPUS})
     rows = [row(n) for n in range(10)] + [row(99, OTHER)]
     out = night(monkeypatch, tmp_path, rows,
                 {CAMPUS: [listed(n) for n in range(9)], OTHER: [listed(99, OTHER)]})
@@ -738,3 +745,13 @@ def test_an_unreadable_ledger_is_set_aside_and_started_fresh(tmp_path, capsys):
     assert scrape.load_flip_ledger(str(path)) == {}
     assert "::warning title=Unreadable state file::" in capsys.readouterr().out
     assert (tmp_path / "flips.json.corrupt").exists()
+
+
+@pytest.mark.parametrize("now, night", [
+    ("2026-12-02T03:17:00+00:00", "2026-12-01"),   # on time: 9:17 pm Central
+    ("2026-12-02T20:30:00+00:00", "2026-12-01"),   # a retry the next afternoon is the same night
+    ("2026-12-03T01:00:00+00:00", "2026-12-02"),   # 7 pm Central: the next night has begun
+])
+def test_progress_is_keyed_by_the_central_night_not_the_utc_date(now, night):
+    import datetime
+    assert scrape.night_key(datetime.datetime.fromisoformat(now)) == night

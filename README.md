@@ -215,17 +215,21 @@ Nebraska Lincoln holds 52% of the active contracts and 61% of the active purchas
 and those are flipped the next night, once the state answers.
 
 **A document type the state stops listing is held, not expired.** From 2 Dec 2026 the
-state's search stopped returning Health & Human Services' `Y3` documents — 3,809
-open-ended subawards — under any Status, while it went on listing the agency's other
-types (and the Department of Environmental Quality's own `Y3` documents). The refusal
-above caught the 68% disappearance, but it also held the state dataset's night open, so
-the run went red and the stamp stayed put night after night. Now, when every one of an
-entity's 20 or more active records of one type is missing and the entity still lists its
-other records, those records are set aside: left Active as last listed, not flipped, and
-not counted against the entity, which is then judged on the rest as usual. The daily diff
-report gives the count under `withheld`, and the log prints a `::warning` naming the type
-every night it stays withheld. If the state has in fact ended them, a full re-scrape of
-the entity is what records it.
+state's search stopped returning nearly all of Health & Human Services' `Y3` documents,
+which are open-ended subawards. On 6 Dec it listed 22 of the 3,812 the CSV held as Active,
+while it went on listing the agency's other types all but complete (and the Department of
+Environmental Quality's own `Y3` documents as before). The refusal above caught the 68%
+disappearance, but it also held the state dataset's night open, so the run went red and
+the stamp stayed put night after night. Now a type is set aside when more than half of 20
+or more of an entity's active records of it are missing, as long as the entity's other
+types are intact (20 or more records, no more than a tenth of them missing). The missing
+records stay Active as last listed. They are not flipped and not counted against the
+entity, which is then judged on the rest as usual. A listing cut short or answering empty
+loses every type alike, so it is still refused. The daily diff report gives the count
+under `withheld`, and the log prints a `::warning` naming the type every night it stays
+withheld. If the state has in fact ended them, a full re-scrape of the entity is what
+records it. (The first version of this rule, on 5 Dec, wanted every record of the type
+missing, and the 22 still listed kept it from ever applying.)
 
 **A record that comes back is flipped back, not appended.** Every record `--daily` flips
 to `Expired` is noted in `data/<dataset>_daily_flips.json`, beside the CSV in the Actions

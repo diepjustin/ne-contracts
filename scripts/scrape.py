@@ -1497,38 +1497,53 @@ def dataset_breaker(known, vanished):
     return None
 
 
-# A whole document type the state stops listing for an entity, while it goes on listing the
-# entity's other types. From 2 Dec 2026 the search stopped returning Health & Human Services'
-# Y3 documents -- 3,809 open-ended (2099) subawards to local health departments and the like --
-# under any Status: they were in neither the Active nor the Expired listing, while DHHS's other
-# types and the Department of Environmental Quality's own Y3 documents were listed as before.
-# refuse_flips rightly would not expire 68% of the entity at once, but a refusal holds the night
-# open, and with the state withholding the type night after night the state dataset went
-# unstamped and every nightly run went red (2-5 Dec 2026). Records that are withheld have not
-# ended, and are not refused either: they are set aside -- held Active as last listed, neither
-# flipped nor counted against the entity -- and the rest of the entity is judged as usual, so
-# the night can finish. A warning names the type every night it stays withheld.
+# A document type the state all but stops listing for an entity, while it goes on listing the
+# entity's other types. From 2 Dec 2026 the search stopped returning nearly all of Health &
+# Human Services' Y3 documents -- open-ended (2099) subawards to local health departments and
+# the like: on 6 Dec it listed 22 of the 3,812 the CSV held as Active (one Oct 2022 batch and
+# three new on 3 Dec), while DHHS's other types were listed all but complete (1,781 of 1,795)
+# and the Department of Environmental Quality's own Y3 documents as before. refuse_flips rightly
+# would not expire 68% of the entity at once, but a refusal holds the night open, and with the
+# state withholding the type night after night the state dataset went unstamped and every
+# nightly run went red (2-6 Dec 2026). Records withheld like that have not ended, and are not
+# refused either: they are set aside -- held Active as last listed, neither flipped nor counted
+# against the entity -- and the rest of the entity is judged as usual, so the night can finish.
+# A warning names the type every night it stays withheld.
 #
-# Only a type that vanishes completely qualifies: contracts genuinely ending are spread over
-# end dates and types, and do not take every record of one type with them while sparing the
-# rest. An entity that lists nothing at all is still refused (refuse_flips), since that is the
-# state answering empty, not withholding a type.
-WITHHELD_FLOOR = 20     # known-active records of a type, below which its vanishing can be real endings
+# The first version (PR #26) asked for every record of the type to be gone, and the 22 still
+# listed kept it from ever applying. So a type is withheld when more than half of 20 or more of
+# its records vanish at once -- the same line refuse_flips draws for a whole entity -- provided
+# the entity's other types are intact: 20 or more of them known, and no more than a tenth of
+# those gone. That is what tells a withheld type from an outage. A listing cut short, or
+# answering empty, loses every type alike, so nothing is left intact to stand on and the entity
+# is refused as before.
+WITHHELD_FLOOR = 20         # known-active records of a type, below which its vanishing can be real endings
+WITHHELD_SHARE = 0.5        # ...and the share of them gone tonight past which it is the state, not endings
+WITHHELD_REST_SHARE = 0.1   # the most of the entity's other types that may be gone for a type to count as withheld
 
 
-def withheld_types(known, seen, doc_types, seen_types):
-    """{document type: known-active URLs} the state stopped listing for one entity tonight.
+def withheld_types(known, seen, doc_types):
+    """{document type: its known-active URLs not listed tonight} the state is withholding, or {}.
 
-    `known` and `seen` are the entity's known-active and listed URLs, `doc_types` maps each
-    known URL to its document type, and `seen_types` is the set of types listed tonight.
+    `known` and `seen` are one entity's known-active and listed URLs, and `doc_types` maps each
+    known URL to its document type. A type qualifies when more than WITHHELD_SHARE of its
+    WITHHELD_FLOOR or more known records are missing; any qualify only while the rest of the
+    entity -- WITHHELD_FLOOR or more records -- has no more than WITHHELD_REST_SHARE missing.
     """
-    if not seen:
-        return {}
     by_type = {}
     for url in known:
         by_type.setdefault(doc_types.get(url, ""), set()).add(url)
-    return {t: urls for t, urls in by_type.items()
-            if t and t not in seen_types and len(urls) >= WITHHELD_FLOOR and not (urls & seen)}
+    withheld = {}
+    for t, urls in by_type.items():
+        gone = urls - seen
+        if t and len(urls) >= WITHHELD_FLOOR and len(gone) > len(urls) * WITHHELD_SHARE:
+            withheld[t] = gone
+    if not withheld:
+        return {}
+    rest = known - set().union(*(by_type[t] for t in withheld))
+    if len(rest) < WITHHELD_FLOOR or len(rest - seen) > len(rest) * WITHHELD_REST_SHARE:
+        return {}
+    return withheld
 
 
 # A record --daily flipped to Expired is flipped back when the Active search lists it again.
@@ -1716,17 +1731,15 @@ def run_daily(args):
         entity_val = entities[entity_name]
         known = known_active.get(entity_name, set())
         seen = set()
-        seen_types = set()
         returned = {}   # detail_url -> record, for listed records the CSV holds only as Expired
         changed = {}    # detail_url -> record, for known records listed with new values
         unknown = {}    # detail_url -> record, for listed records the CSV holds in no status
         rows = HeldRows()
         documents = []
 
-        def note_seen(record, _seen=seen, _types=seen_types, _returned=returned, _changed=changed,
+        def note_seen(record, _seen=seen, _returned=returned, _changed=changed,
                       _known=known, _unknown=unknown):
             _seen.add(record["detail_url"])
-            _types.add(record["doc_type"])
             if document_key(record["detail_url"]) in expired_only:
                 _returned[record["detail_url"]] = record
             elif record["detail_url"] not in _known:
@@ -1756,13 +1769,13 @@ def run_daily(args):
                   + (f" Its {len(rows):,} new record(s) are not written yet." if rows else ""))
             continue
 
-        withheld = withheld_types(known, seen, known_types, seen_types)
+        withheld = withheld_types(known, seen, known_types)
         if withheld:
             withheld_count = sum(len(u) for u in withheld.values())
             print(f"::warning title=Daily scrape: the state stopped listing a document type::"
                   f"{args.dataset}: {entity_name}: "
                   + "; ".join(f"{len(u):,} active {t} record(s)" for t, u in sorted(withheld.items()))
-                  + f" are no longer listed at all, while its other types are. Holding those {withheld_count:,} "
+                  + f" are no longer listed, while its other types are. Holding those {withheld_count:,} "
                   "as Active, as last listed, rather than expiring them; the rest of the entity is "
                   "judged as usual. If the state has really ended them, they need a full re-scrape.")
             known = known - set().union(*withheld.values())

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-P8kTV5fRECsLGkV3wi8U7ZBEOhlATHxiSJY/3vdXaVA='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-i1lGDEh+Jcw/xp00ZjJNOiw8e4CN2ZDAHR8q8vEkK74='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Nebraska State Contracts &amp; Purchase Orders</title>
 <meta name="description" content="Searchable database of Nebraska state agency and university contracts and purchase orders from the Nebraska State Contracts Database.">
@@ -348,6 +348,8 @@
      something to expand into -- see the has-descriptions/has-ai-summaries
      guard in render(). An inset ring so it never nudges row height. */
   tbody tr[tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  /* The body only holds focus for a moment, until Tab reaches a row (see render()). */
+  #rows:focus { outline: none; }
   .amt { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; font-family: var(--mono); }
   .dt  { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--muted); font-family: var(--mono); }
   .vendor { min-width: 200px; }
@@ -643,7 +645,7 @@
       <th data-k="5"><button type="button" class="sort">Status <span class="ind"></span></button></th>
       <th data-k="6"><button type="button" class="sort">Agency <span class="ind"></span></button></th>
     </tr></thead>
-    <tbody id="rows"></tbody>
+    <tbody id="rows" tabindex="-1"></tbody>
   </table>
   <div class="empty" id="empty" hidden>No records match those filters.</div>
 </div>
@@ -1774,7 +1776,12 @@
     if (keep) {
       var back = tbody.querySelector('tr[data-row="' + keep.row + '"]');
       if (back && keep.link) back = back.querySelector("a[data-row]");
-      if (back) back.focus({ preventScroll: true });
+      // A row that is no longer drawn -- the list started again at its top, or the
+      // window moved past it -- cannot take focus back. The table body does (it
+      // carries tabindex="-1" for this), so the next Tab lands on the first row on
+      // screen rather than at the top of the document. CI caught the drop on
+      // 6 Dec 2026: once in 30 Tabs, only on GitHub's slower runners.
+      (back || tbody).focus({ preventScroll: true });
     }
   }
 

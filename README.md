@@ -601,6 +601,19 @@ that holds most of a dataset is refused on its own — in that snapshot the Univ
 Nebraska Lincoln holds 52% of the active contracts and 61% of the active purchase orders —
 and those are flipped the next night, once the state answers.
 
+**A document type the state stops listing is held, not expired.** From 2 Dec 2026 the
+state's search stopped returning Health & Human Services' `Y3` documents — 3,809
+open-ended subawards — under any Status, while it went on listing the agency's other
+types (and the Department of Environmental Quality's own `Y3` documents). The refusal
+above caught the 68% disappearance, but it also held the state dataset's night open, so
+the run went red and the stamp stayed put night after night. Now, when every one of an
+entity's 20 or more active records of one type is missing and the entity still lists its
+other records, those records are set aside: left Active as last listed, not flipped, and
+not counted against the entity, which is then judged on the rest as usual. The daily diff
+report gives the count under `withheld`, and the log prints a `::warning` naming the type
+every night it stays withheld. If the state has in fact ended them, a full re-scrape of
+the entity is what records it.
+
 **A record that comes back is flipped back, not appended.** Every record `--daily` flips
 to `Expired` is noted in `data/<dataset>_daily_flips.json`, beside the CSV in the Actions
 cache: a hash of its Detail URL and the date flipped. An entry is dropped once its record

@@ -36,7 +36,12 @@ defaults:
 
 jobs:
   seed:
+    # The nightly restores the newest ne-contracts-data- cache, and a cache saved
+    # from another branch is not one it can see -- or one anything should seed
+    # from a branch's code. Main only (audit N5).
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read    # checkout
       actions: read     # gh run download from another run, and gh cache list

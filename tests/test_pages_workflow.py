@@ -93,3 +93,11 @@ def test_the_page_fetches_nothing_the_staging_leaves_out():
 
 def test_the_upload_takes_the_staged_directory():
     assert "path: _site" in step("actions/upload-pages-artifact")
+
+
+def test_pages_refuses_data_the_guard_rail_rejected_and_has_timeouts():
+    import re
+    text = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                             ".github", "workflows", "pages.yml"), encoding="utf-8").read()
+    assert "if [ -f data/.guard_rejected ]; then" in text
+    assert len(re.findall(r"^    timeout-minutes: \d+$", text, re.M)) == 2

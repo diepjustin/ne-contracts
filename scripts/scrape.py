@@ -1289,15 +1289,30 @@ def load_daily_progress(path):
     except (OSError, ValueError) as e:
         set_aside_unreadable(path, e, keep_copy=False)
         return set()
-    if raw.get("date") != datetime.date.today().isoformat():
+    if raw.get("date") != night_key():
         return set()
     return set(raw.get("done_entities", []))
+
+
+def night_key(now=None):
+    """The night a progress file belongs to: the Central date nightly_gate.py's night began on.
+
+    It was the runner's date, which is UTC. A morning run that left entities unfinished
+    and an afternoon re-run share a UTC date but are different nights, so the re-run
+    took the morning's entities as already read tonight and most agencies went about 47
+    hours unread while "Last updated" looked fresh (audit S3). A key that is not this
+    night's -- including the old UTC-date ones -- just means "start the night from the top".
+    """
+    import datetime as real_datetime  # the module itself, even where a test swaps `datetime`
+    import nightly_gate
+    now = now or real_datetime.datetime.now(real_datetime.timezone.utc)
+    return nightly_gate.night_start(now).date().isoformat()
 
 
 def save_daily_progress(path, done_entities):
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
-        json.dump({"date": datetime.date.today().isoformat(),
+        json.dump({"date": night_key(),
                    "done_entities": sorted(done_entities)}, f, indent=2)
     os.replace(tmp, path)
 

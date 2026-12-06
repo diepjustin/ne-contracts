@@ -102,11 +102,17 @@ STAMPS_30_NOV = {"contract": "2026-11-30T13:30:49+00:00",
                  "state": "2026-11-30T13:41:17+00:00"}
 
 
-def test_the_30_nov_night_is_reported_missed():
-    # The 1 Dec run began at 20:55 UTC, 2:55 pm Central: the 1 Dec night. The newest
-    # stamp was from the morning of 30 Nov, inside the 29 Nov night.
-    gone = nightly_gate.missed_nights(STAMPS_30_NOV, at("2026-12-01T20:55:43+00:00"))
+def test_the_30_nov_night_is_reported_missed_by_the_next_evenings_run():
+    # The newest stamp is from 07:30 CST on 30 Nov, inside the 29 Nov night (nights start
+    # at 6 pm). A run at 9 pm CST on 1 Dec, with nothing finished in between, finds the
+    # 30 Nov night empty.
+    gone = nightly_gate.missed_nights(STAMPS_30_NOV, at("2026-12-02T03:00:00+00:00"))
     assert [n.date().isoformat() for n in gone] == ["2026-11-30"]
+
+
+def test_the_late_1_dec_run_is_the_30_nov_night_not_a_missed_one():
+    # 2:55 pm CST on 1 Dec, before 6 pm: still the 30 Nov night, which it scrapes.
+    assert nightly_gate.missed_nights(STAMPS_30_NOV, at("2026-12-01T20:55:43+00:00")) == []
 
 
 def test_an_ordinary_night_misses_nothing():
@@ -131,7 +137,7 @@ def test_missed_cli_exits_1_and_names_the_night(tmp_path, capsys):
     import json
     meta = tmp_path / "scrape_meta.json"
     meta.write_text(json.dumps(STAMPS_30_NOV))
-    code = nightly_gate.main(["--missed", "--meta", str(meta), "--now", "2026-12-01T20:55:43+00:00"])
+    code = nightly_gate.main(["--missed", "--meta", str(meta), "--now", "2026-12-02T03:00:00+00:00"])
     assert code == 1
     assert "2026-11-30" in capsys.readouterr().out
 

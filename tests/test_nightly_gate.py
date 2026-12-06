@@ -37,16 +37,18 @@ def gate(tmp_path, now, stamp=None, **override):
 
 
 @pytest.mark.parametrize("now, noon", [
-    ("2026-10-23T08:00:00+00:00", "2026-10-22T12:00:00-05:00"),   # 03:00 CDT: last night's noon
-    ("2026-10-23T17:00:00+00:00", "2026-10-23T12:00:00-05:00"),   # exactly noon CDT
-    ("2026-10-23T16:59:59+00:00", "2026-10-22T12:00:00-05:00"),   # a second before it
-    ("2026-10-24T03:17:00+00:00", "2026-10-23T12:00:00-05:00"),   # an on-time 22:17 CDT run
-    ("2026-11-01T09:00:00+00:00", "2026-10-31T12:00:00-05:00"),   # 03:00 CST, just after fall-back
-    ("2026-11-02T09:00:00+00:00", "2026-11-01T12:00:00-06:00"),   # the first CST night
-    ("2027-03-14T08:30:00+00:00", "2027-03-13T12:00:00-06:00"),   # 03:30 CDT, just after spring-forward
-    ("2027-03-15T08:30:00+00:00", "2027-03-14T12:00:00-05:00"),
+    ("2026-10-23T08:00:00+00:00", "2026-10-22T18:00:00-05:00"),   # 03:00 CDT: last evening's 6 pm
+    ("2026-10-23T23:00:00+00:00", "2026-10-23T18:00:00-05:00"),   # exactly 6 pm CDT
+    ("2026-10-23T22:59:59+00:00", "2026-10-22T18:00:00-05:00"),   # a second before it
+    ("2026-10-24T03:17:00+00:00", "2026-10-23T18:00:00-05:00"),   # an on-time 22:17 CDT run
+    ("2026-11-01T09:00:00+00:00", "2026-10-31T18:00:00-05:00"),   # 03:00 CST, just after fall-back
+    ("2026-11-02T09:00:00+00:00", "2026-11-01T18:00:00-06:00"),   # the first CST night
+    ("2027-03-14T08:30:00+00:00", "2027-03-13T18:00:00-06:00"),   # 03:30 CDT, just after spring-forward
+    ("2027-03-15T08:30:00+00:00", "2027-03-14T18:00:00-05:00"),
+    # The 1 Dec 2026 run, 17.6 h late at 2:55 pm CST: the 30 Nov night it was meant for.
+    ("2026-12-01T20:55:43+00:00", "2026-11-30T18:00:00-06:00"),
 ])
-def test_a_night_starts_at_the_last_chicago_noon(now, noon):
+def test_a_night_starts_at_the_last_chicago_6pm(now, noon):
     assert nightly_gate.night_start(at(now)) == at(noon)
 
 

@@ -214,12 +214,12 @@ try_hub_release() {
 # 9:17 pm CST: a run GitHub starts on time, or nearly, publishes before
 # midnight, and today's tag never comes. Its scrape_meta.json goes through
 # nightly_gate.py, the test daily.yml's own gate makes: every dataset stamped
-# since noon the day before. A release from the small hours of that day -- the
+# since 6 pm the day before. A release from the small hours of that day -- the
 # usual late run, the night before's data -- fails it.
 #
 # $1 is the date fetch_hub_release fixed when the step began, and both the day
 # before and the gate's clock come from it: --now is 06:00 Central on that date
-# (07:00 in summer), so a run launchd starts after noon, on waking from a missed
+# (07:00 in summer), so a run launchd starts later in the day, on waking from a missed
 # 04:30, still judges by the night it is fetching for, and midnight passing
 # between two clock reads cannot make "the day before" today.
 #

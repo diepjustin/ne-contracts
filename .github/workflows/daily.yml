@@ -22,6 +22,10 @@ on:
         description: 'Behave like the schedule: skip if tonight is already scraped. What the Mac trigger sends.'
         type: boolean
         default: false
+      clear_guard_rejection:
+        description: 'After checking a night the guard rail rejected (data/.guard_rejected), accept it and publish again.'
+        type: boolean
+        default: false
       dry_run:
         description: 'Scrape and run the publish checks, but do not deploy.'
         type: boolean
@@ -83,18 +87,25 @@ jobs:
         run: |
           # Idempotent, and never on the wall clock or on which cron entry
           # fired. A scheduled run proceeds unless every dataset already
-          # finished tonight -- tonight being noon-to-noon Central -- according
+          # finished tonight -- tonight being 6 pm to 6 pm Central -- according
           # to the scrape_meta.json in the newest hub-data release, which every
           # run with a usable data/ publishes. So the second entry is a backup:
           # it skips a finished night and retries an unfinished one. Every
           # doubt (no release, a download error, an unreadable file) means run:
           # running twice is harmless, a skipped night is not. See
-          # scripts/nightly_gate.py for why the night starts at noon.
+          # scripts/nightly_gate.py for why the night starts at 6 pm.
           #
           # What this replaced gated on *which* entry fired, by the current UTC
           # offset. With runs starting 4-5 hours late, both entries would have
           # skipped the 14 Mar 2027 spring-forward night (sc-03, ci-07). An
           # hour-equals-22 check before that silently no-oped whole nights.
+          # Only main publishes. A dispatch from another branch used to publish
+          # main's hub-data release and prune main's caches from that branch's
+          # code (audit N3); a dry run, which does neither, may still try one.
+          if [ "$GITHUB_REF" != 'refs/heads/main' ] && [ "$DRY_RUN" != 'true' ]; then
+            echo "::error title=Not main::daily.yml publishes; run it from main, or from $GITHUB_REF as a dry run"
+            exit 1
+          fi
           started=$(date -u +%Y-%m-%dT%H:%M:%S+00:00)
           proceed=true
           missed=''
@@ -212,7 +223,7 @@ jobs:
       # Each skips a dataset already stamped tonight. The gate lets a backup through when
       # any dataset is unfinished, and a dataset --daily finished has no progress file
       # left, so without this the backup re-read every entity of the ones that were done.
-      # The night is the one this run started in, so a run that crosses noon does not
+      # The night is the one this run started in, so a run that crosses 6 pm does not
       # change its mind halfway. Any doubt (no stamp, an unreadable file) means scrape.
       - name: Daily scrape -- contract
         if: steps.gate.outputs.proceed == 'true'
@@ -309,10 +320,33 @@ jobs:
       # This step still gates publishing, though: the dispatch below runs
       # only if this step succeeded. A scrape this rejects therefore never
       # reaches the site.
+      #
+      # A rejection lasts (audit G1): it writes data/.guard_rejected, which the
+      # cache carries, and while it is there every later night's guard fails too
+      # and pages.yml refuses to build. Until Dec 2026 the rejected flips sat in
+      # the CSVs and the next build of anything published them. A person checks
+      # the night, then runs this workflow with clear_guard_rejection.
       - name: Guard rail on tonight's diff
         id: guard
         if: steps.gate.outputs.publish == 'true'
-        run: python3 scripts/check_daily_diff.py
+        env:
+          CLEAR: ${{ github.event.inputs.clear_guard_rejection }}
+        run: |
+          if [ -f data/.guard_rejected ]; then
+            if [ "$CLEAR" = 'true' ]; then
+              echo "clearing an earlier rejection, as asked:"
+              cat data/.guard_rejected
+              rm -f data/.guard_rejected
+            else
+              echo "::error title=Guard rail rejection still open::an earlier night was rejected and not cleared; check it, then run daily.yml with clear_guard_rejection"
+              cat data/.guard_rejected
+              exit 1
+            fi
+          fi
+          if ! python3 scripts/check_daily_diff.py; then
+            echo "rejected by the guard rail in run $GITHUB_RUN_ID on $(date -u +%Y-%m-%dT%H:%M:%SZ)" > data/.guard_rejected
+            exit 1
+          fi
 
       # Saving still runs on failure -- a scrape that died halfway has real
       # progress worth keeping, and --daily resumes from it. But it must never
@@ -383,14 +417,25 @@ jobs:
       # A release is the one thing that crosses that boundary (ne-lobbying's
       # own monthly backup already does this, PLAN.md 0.5) -- ne-connect-
       # nightly.yml downloads the latest ne-contracts-hub-data-* release.
-      # Warn rather than fail: a missed release here should never take down a
-      # scrape that already succeeded at its real job. Gated on cachecheck
-      # (runs after it, not before) since that's the same "data/ actually has
+      # Gated on cachecheck (runs after it, not before) since that's the same "data/ actually has
       # something in it" signal the cache save already uses.
+      #
+      # Since Dec 2026 a release that does not end up holding what this run made
+      # fails the run (audit N2): a warning on a green run went unread, and on
+      # 4 Nov ne-connect had no release for 1.5 hours. It is the last thing that
+      # can fail before the freshness check, and the deploy has already been
+      # dispatched, so failing here holds nothing back. A dry run publishes none.
+      #
+      # Tagged by the night, not the day it was published (N4): the date the
+      # night began, in Central time. A run that went past midnight used to tag
+      # the next day, so one night could replace another's release.
       - name: Publish a data release for ne-connect
-        if: always() && steps.cachecheck.outputs.ok == 'true'
+        if: >-
+          always() && steps.cachecheck.outputs.ok == 'true'
+          && github.event.inputs.dry_run != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          NIGHT: ${{ steps.gate.outputs.night }}
         run: |
           rm -rf release
           mkdir -p release
@@ -428,7 +473,10 @@ jobs:
           fi
 
           repo="$GITHUB_REPOSITORY"
-          day=$(TZ=America/Chicago date +%Y-%m-%d)
+          day="${NIGHT:0:10}"
+          if ! [[ "$day" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+            day=$(TZ=America/Chicago date +%Y-%m-%d)
+          fi
           tag="ne-contracts-hub-data-$day"
           want=$(for f in release/*.gz; do basename "$f"; done | sort | paste -sd' ' -)
           if gh release view "$tag" --repo "$repo" >/dev/null 2>&1; then
@@ -452,9 +500,9 @@ jobs:
           else
             gh release create "$tag" release/*.gz \
               --repo "$repo" \
-              --title "Contracts hub data — $day" \
+              --title "Contracts hub data — night of $day" \
               --notes "Automated data export for ne-connect-nightly.yml. See ne-connect's PLAN.md." \
-              || echo "::warning::gh release create failed -- ne-connect will build from its previous release tonight"
+              || echo "::error::gh release create failed -- ne-connect will build from its previous release tonight"
           fi
 
           # Say so if the release does not now hold exactly what this run made.
@@ -462,7 +510,8 @@ jobs:
           if [ "$have" = "$want" ]; then
             echo "$tag carries: $have"
           else
-            echo "::warning::$tag carries [$have], expected [$want]"
+            echo "::error title=Hub-data release incomplete::$tag carries [$have], expected [$want]"
+            exit 1
           fi
 
       # Sorted by tag name, never createdAt. A release's createdAt is the date
@@ -475,7 +524,7 @@ jobs:
       # carries its own Central date (YYYY-MM-DD), so it sorts correctly as
       # text -- the same key ne-connect already uses to pick the newest.
       - name: Delete old hub-data releases (keep newest 3)
-        if: always() && steps.cachecheck.outputs.ok == 'true'
+        if: always() && steps.cachecheck.outputs.ok == 'true' && github.event.inputs.dry_run != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -496,7 +545,7 @@ jobs:
       # the prune keeps, so tonight's tag survives even if the release list is
       # briefly behind. A tag that will not delete is a warning, not a failure.
       - name: Delete orphaned hub-data tags (keep newest 3)
-        if: always() && steps.cachecheck.outputs.ok == 'true'
+        if: always() && steps.cachecheck.outputs.ok == 'true' && github.event.inputs.dry_run != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

@@ -44,6 +44,9 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # A normal build is about 4 minutes. Without a limit a stuck step held the
+    # runner for GitHub's 6-hour default (audit N5).
+    timeout-minutes: 30
     permissions:
       contents: read    # checkout, and gh release download
       actions: write    # the `gh cache delete` prune below
@@ -153,6 +156,20 @@ jobs:
           restore-keys: |
             ne-contracts-data-
           fail-on-cache-miss: true
+
+      # A night daily.yml's guard rail rejected leaves data/.guard_rejected in the
+      # cache it saves, and its flips are already in the CSVs. Until Dec 2026 the
+      # next build of anything -- a push to main, a manual run -- published them
+      # anyway (audit G1). Not until someone has looked and cleared it with
+      # daily.yml's clear_guard_rejection input.
+      - name: Refuse data the guard rail rejected
+        if: steps.decide.outputs.build == 'true'
+        run: |
+          if [ -f data/.guard_rejected ]; then
+            echo "::error title=Rejected data::the newest data/ cache holds a night the guard rail rejected; see daily.yml's clear_guard_rejection input"
+            cat data/.guard_rejected
+            exit 1
+          fi
 
       # Descriptions come from a 19-hour document download that will never live
       # in CI. scope.jsonl is its distilled output and small enough to fetch, so
@@ -356,6 +373,8 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    # 10 Nov 2026 sat at "syncing_files" for 10 minutes; a fresh dispatch is the cure.
+    timeout-minutes: 20
     permissions:
       pages: write      # deploy-pages
       id-token: write   # deploy-pages proves its identity to Pages with an OIDC token

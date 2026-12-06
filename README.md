@@ -1240,14 +1240,17 @@ the second a **backup**: a scheduled run proceeds unless every dataset already f
 *tonight*, according to `scrape_meta.json` in the newest hub-data release. So the backup
 skips a night the first entry finished, and retries one it did not. A manual dispatch
 always runs, and any doubt — no release, a download error, an unreadable file — means run,
-because running twice is harmless and a skipped night is not. "Tonight" runs from noon to
-noon Central (`scripts/nightly_gate.py`): every run lands inside one such window whatever
-the delay, where "is there a release dated today" would skip an on-time 10pm run on a day
+because running twice is harmless and a skipped night is not. "Tonight" runs from 6 pm to
+6 pm Central (`scripts/nightly_gate.py`; noon to noon until Dec 2026): every run lands
+inside one such window whatever the delay, where "is there a release dated today" would skip an on-time 10pm run on a day
 whose release a late run cut at 3am. The gate this replaced let through only the entry
 matching the current UTC offset; at the delays below, both entries would have skipped the
-14 Mar 2027 spring-forward night. One consequence: a manual run after noon Central counts
-as that night's scrape — a `dry_run` too, which publishes the hub-data release but not the
-site — so the scheduled entries will skip it.
+14 Mar 2027 spring-forward night. A manual run between 6 pm and the next
+evening counts as that night's scrape, so the scheduled entries skip it; one in the
+afternoon belongs to the night before, which the noon line used to get wrong (audit N1). A
+`dry_run` publishes no hub-data release and deploys nothing, and a dispatch from any branch
+but main is refused unless it is a dry run, since it would publish main's release and prune
+main's caches (N3).
 
 The same test, a dataset at a time, runs at the top of each scrape step, against the
 `scrape_meta.json` the cache restored: a dataset already stamped tonight is skipped. A
@@ -1267,7 +1270,7 @@ and the run went red until the backup read it 80 minutes later.
 
 **Since Dec 2026 the night's first run comes from the Mac, not the scheduler.** GitHub
 started the `17 3` entry 8–12 hours late from mid-Nov 2026, then 17.6 hours late on 1 Dec
-and 22.8 hours late for 2 Dec. The 1 Dec run began after noon Central, so it counted as
+and 22.8 hours late for 2 Dec. The 1 Dec run began after noon Central, where nights then began, so it counted as
 the 1 Dec night, and the 30 Nov night got no scrape at all while every run stayed green.
 `scripts/trigger_nightly.sh` now runs from a LaunchAgent on the Mac at 22:20 Central and
 dispatches `daily.yml` with `gated=true`, which GitHub starts within a minute and which
@@ -1359,7 +1362,7 @@ does not finish — an entity refused, a deadline, a crash after the other datas
 or a leak streak at its third night (see "Strays that never go away") — leaves that time where it was and exits 0, and left alone the job ends green while the
 page's "Last updated" date stops moving (as it did from 24 Sep 2026). The last step of
 `daily.yml`, `scripts/check_scrape_stamps.py`, compares each dataset's recorded time with
-the moment tonight began (noon Central, as the gate counts it) and turns the run red, with an
+the moment tonight began (6 pm Central, as the gate counts it) and turns the run red, with an
 `::error` line for each dataset that has not finished, if any is older. It compared with the
 moment the run began until Oct 2026; a backup that skips a dataset the first run finished
 could never meet that. It runs after the deploy dispatch, the cache save and the

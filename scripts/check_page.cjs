@@ -356,11 +356,25 @@ async function checkPage(browser, base, name) {
   const opens = await page.$("#rows tr[data-row][tabindex]");
   if (opens) {
     await page.focus("#rows tr[data-row][tabindex]");
+    // Where focus was before each Tab and what the table looked like when it fell, so a
+    // failure says which row was lost and how, not only that one was.
+    const where = () => page.evaluate(() => {
+      const a = document.activeElement, s = document.getElementById("scroller");
+      const drawn = Array.prototype.map.call(document.querySelectorAll("#rows tr[data-row]"), (t) => t.dataset.row);
+      return `focus ${a.tagName}${a.id ? "#" + a.id : ""}${a.dataset && a.dataset.row ? " row " + a.dataset.row : ""}, ` +
+        `scrollTop ${s.scrollTop}, ${drawn.length} rows drawn (${drawn[0]}..${drawn[drawn.length - 1]})`;
+    });
     let dropped = 0;
+    const lost = [];
     for (let i = 0; i < 30; i++) {
+      const before = await where();
       await page.keyboard.press("Tab");
-      if (await page.evaluate(() => document.activeElement === document.body)) dropped++;
+      if (await page.evaluate(() => document.activeElement === document.body)) {
+        dropped++;
+        lost.push(`Tab ${i + 1}: before ${before}; after ${await where()}`);
+      }
     }
+    lost.forEach((l) => console.log(`${name}: keyboard: ${l}`));
     if (dropped) fail(`${name}: keyboard`, `focus fell to the body ${dropped} times in 30 Tabs through the rows`);
     await page.focus("#rows tr[data-row][tabindex]");
     await page.keyboard.press("Enter");

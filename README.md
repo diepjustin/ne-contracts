@@ -219,9 +219,11 @@ state's search stopped returning Health & Human Services' `Y3` documents — 3,8
 open-ended subawards — under any Status, while it went on listing the agency's other
 types (and the Department of Environmental Quality's own `Y3` documents). The refusal
 above caught the 68% disappearance, but it also held the state dataset's night open, so
-the run went red and the stamp stayed put night after night. Now, when every one of an
-entity's 20 or more active records of one type is missing and the entity still lists its
-other records, those records are set aside: left Active as last listed, not flipped, and
+the run went red and the stamp stayed put night after night. Now, when 95% or more of an
+entity's 20 or more active records of one type are missing while its other types are
+intact (20 or more of them, no more than a tenth missing; a listing cut short loses every
+type alike and is still refused), the missing ones are set aside (on 6 Dec the state listed 8 of the
+3,812 again and hid the rest, so the rule cannot wait for all of them to go): left Active as last listed, not flipped, and
 not counted against the entity, which is then judged on the rest as usual. The daily diff
 report gives the count under `withheld`, and the log prints a `::warning` naming the type
 every night it stays withheld. If the state has in fact ended them, a full re-scrape of

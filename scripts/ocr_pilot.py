@@ -226,7 +226,9 @@ def iter_page_images(pdf_bytes, max_pages, dpi):
     whatever page it's mid-render on -- releases promptly rather than
     whenever the collector next runs.
     """
-    import fitz  # PyMuPDF
+    # `import fitz` is the old name, deprecated in PyMuPDF 2.0; `pymupdf` exists
+    # from 1.24.3 on, so this works before and after the #22 upgrade.
+    import pymupdf as fitz
     from PIL import Image
 
     doc = fitz.open(stream=pdf_bytes, filetype="pdf")

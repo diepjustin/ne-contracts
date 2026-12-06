@@ -23,7 +23,8 @@ document from the state's server, so keep samples small and infrequent.
 where candidates.json is [[view_token, claimed_description], ...].
 """
 import json, os, sys, time, random
-import requests, fitz
+import requests
+import pymupdf as fitz  # the old `fitz` name is deprecated in PyMuPDF 2.0
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from scrape import USER_AGENT  # noqa: E402 -- one definition, see scrape.py

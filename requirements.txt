@@ -8,7 +8,7 @@ pypdf==6.21.4
 # pypdf needs this to open AES-encrypted PDFs and raises rather than saying so
 # plainly. Without it 729 purchase orders failed as "errors" and looked like
 # malformed documents; they open fine once it is installed.
-cryptography==50.0.2
+cryptography==51.0.1
 
 # A second opinion for PDFs pypdf refuses to open. 3,181 documents fail on a
 # single "Invalid object in /Pages" and render perfectly well; pdfminer

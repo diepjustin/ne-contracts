@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-i1lGDEh+Jcw/xp00ZjJNOiw8e4CN2ZDAHR8q8vEkK74='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-FJ9wOgHmPq5jtGgHjw01HSJtAsfaaNs244lKgMigLUA='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Nebraska State Contracts &amp; Purchase Orders</title>
 <meta name="description" content="Searchable database of Nebraska state agency and university contracts and purchase orders from the Nebraska State Contracts Database.">
@@ -1683,6 +1683,23 @@
   }
 
   // Only the visible slice is in the DOM; spacer rows hold the scrollbar height.
+  // Row space under the sticky header, the list's full height, and how many
+  // listed pixels one scrolled pixel covers. Under the cap a scrolled pixel is a
+  // listed pixel. Over it, the spacers describe a shorter track and every scroll
+  // position maps onto the real list through `scale` -- the scrollbar then
+  // covers all 778k rows at the cost of each pixel of dragging covering more
+  // than one row.
+  function trackMetrics() {
+    var thead = scroller.querySelector("thead");
+    var h = (scroller.clientHeight || window.innerHeight) - (thead ? thead.offsetHeight : 0);
+    var full = view.length * ROW_H, scale = 1;
+    if (full > MAX_H && MAX_H > h) scale = (full - h) / (MAX_H - h);
+    return { h: h, full: full, scale: scale };
+  }
+
+  // Position in `view` of the first row render() last drew.
+  var drawnFrom = 0;
+
   function render() {
     $("empty").hidden = view.length > 0;
     var top = scroller.scrollTop;
@@ -1691,19 +1708,8 @@
     // Less the sticky header, which sits inside the scroller: rows only ever
     // show under it. Counting it as row space left the last rows a header's
     // height below the reachable bottom (audit F3).
-    var thead = scroller.querySelector("thead");
-    var h = (scroller.clientHeight || window.innerHeight) - (thead ? thead.offsetHeight : 0);
-    var full = view.length * ROW_H;
-
-    // Under the cap a scrolled pixel is a listed pixel. Over it, the spacers
-    // describe a shorter track and every scroll position maps onto the real
-    // list through `scale` -- the scrollbar then covers all 738k rows at the
-    // cost of each pixel of dragging covering more than one row.
-    var scale = 1, at = top;
-    if (full > MAX_H && MAX_H > h) {
-      scale = (full - h) / (MAX_H - h);
-      at = Math.min(top * scale, Math.max(0, full - h));
-    }
+    var m = trackMetrics(), h = m.h, full = m.full, scale = m.scale;
+    var at = scale > 1 ? Math.min(top * scale, Math.max(0, full - h)) : top;
 
     var first = at / ROW_H;                                   // fractional row at the top edge
     // Named "startRow" and "stop", not "start" and "end". There is a
@@ -1715,6 +1721,7 @@
     // caught it. `start` is the module-level start() by the same argument;
     // eslint's no-shadow now refuses both.
     var startRow = Math.max(0, Math.floor(first) - BUF);
+    drawnFrom = startRow;
     var stop = Math.min(view.length, Math.ceil((at + h) / ROW_H) + BUF);
 
     // Place the block so the row the scroll position points at lands under the
@@ -2802,6 +2809,47 @@
       if (!tr || anchorFor(ev)) return;   // Enter on the link still follows it
       ev.preventDefault();                // Space would otherwise scroll
       openRow(tr);
+    });
+
+    // Tab and Shift+Tab move one record at a time, in list order, and the page
+    // does the scrolling. Left to the browser, Tab onto a row past the bottom edge
+    // scrolled the scroller by one row's height -- which, over the 15M px cap, is
+    // two to four rows of list -- so the window ran ahead of the focus: rows were
+    // skipped, and when the focused row fell out of the drawn block the next Tab
+    // left the table altogether (CI, 22 Dec 2026: focus fell to the body on the
+    // phone viewport, and that night's build never deployed).
+    tbody.addEventListener("keydown", function (ev) {
+      if (ev.key !== "Tab" || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+      var from = ev.target.closest && ev.target.closest("tr[data-row]");
+      if (!from || !tbody.contains(from)) return;
+      var link = ev.target.tagName === "A";
+      var drawnRows = tbody.querySelectorAll("tr[data-row]");
+      var at = Array.prototype.indexOf.call(drawnRows, from);
+      if (at < 0) return;
+      var target = drawnFrom + at + (ev.shiftKey ? -1 : 1);
+      if (target < 0 || target >= view.length) return;   // off either end: leave the table
+      ev.preventDefault();
+      var focusTarget = function () {
+        var tr = tbody.querySelector('tr[data-row="' + view[target] + '"]');
+        var el = tr && (link ? tr.querySelector("a[data-row]") : tr);
+        if (el) el.focus({ preventScroll: true });
+        return tr;
+      };
+      var tr = focusTarget();
+      var box = scroller.getBoundingClientRect();
+      var thead = scroller.querySelector("thead");
+      var under = box.top + (thead ? thead.offsetHeight : 0);
+      if (tr) {
+        var r = tr.getBoundingClientRect();
+        if (r.top >= under - 1 && r.bottom <= box.bottom + 1) return;   // already on screen
+      }
+      // Scroll so the target sits on the edge it was approached from, through the
+      // same mapping render() uses, then draw and focus it.
+      var m = trackMetrics();
+      var want = ev.shiftKey ? target * ROW_H : (target + 1) * ROW_H - m.h;
+      scroller.scrollTop = Math.max(0, want / m.scale);
+      render();
+      focusTarget();
     });
 
     document.addEventListener("keydown", function (ev) {

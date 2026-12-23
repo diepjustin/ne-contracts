@@ -364,18 +364,44 @@ async function checkPage(browser, base, name) {
       return `focus ${a.tagName}${a.id ? "#" + a.id : ""}${a.dataset && a.dataset.row ? " row " + a.dataset.row : ""}, ` +
         `scrollTop ${s.scrollTop}, ${drawn.length} rows drawn (${drawn[0]}..${drawn[drawn.length - 1]})`;
     });
-    let dropped = 0;
+    // The row each Tab should land on: the next one in the list, which is the next
+    // drawn row whenever one is drawn. Over the 15M px cap the browser's own
+    // scrolling used to move the list two to four rows per Tab, so rows were skipped.
+    const focusedRow = () => page.evaluate(() => {
+      const tr = document.activeElement && document.activeElement.closest &&
+        document.activeElement.closest("#rows tr[data-row]");
+      return tr ? tr.dataset.row : null;
+    });
+    const nextDrawn = () => page.evaluate(() => {
+      const tr = document.activeElement && document.activeElement.closest &&
+        document.activeElement.closest("#rows tr[data-row]");
+      const next = tr && tr.nextElementSibling;
+      return next && next.dataset && next.dataset.row ? next.dataset.row : null;
+    });
+    let dropped = 0, skipped = 0, left = 0;
     const lost = [];
     for (let i = 0; i < 30; i++) {
       const before = await where();
+      const expect = await nextDrawn();
       await page.keyboard.press("Tab");
       if (await page.evaluate(() => document.activeElement === document.body)) {
         dropped++;
         lost.push(`Tab ${i + 1}: before ${before}; after ${await where()}`);
+        continue;
+      }
+      const got = await focusedRow();
+      if (got === null) {
+        left++;
+        lost.push(`Tab ${i + 1}: left the table; before ${before}; after ${await where()}`);
+      } else if (expect !== null && got !== expect) {
+        skipped++;
+        lost.push(`Tab ${i + 1}: landed on row ${got}, not the next row ${expect}; before ${before}`);
       }
     }
     lost.forEach((l) => console.log(`${name}: keyboard: ${l}`));
     if (dropped) fail(`${name}: keyboard`, `focus fell to the body ${dropped} times in 30 Tabs through the rows`);
+    if (left) fail(`${name}: keyboard`, `focus left the table ${left} times in 30 Tabs through the rows`);
+    if (skipped) fail(`${name}: keyboard`, `Tab skipped past the next record ${skipped} times in 30 Tabs`);
     await page.focus("#rows tr[data-row][tabindex]");
     await page.keyboard.press("Enter");
     const panel = await page.waitForFunction(() => !document.getElementById("detail").hidden,

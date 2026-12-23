@@ -147,3 +147,14 @@ def test_missed_cli_is_silent_on_stdout_when_it_cannot_tell(tmp_path, capsys):
                               "--now", "2026-12-01T20:55:43+00:00"])
     assert code == 0
     assert capsys.readouterr().out == ""
+
+
+def test_staleness_is_judged_by_when_a_release_was_published():
+    # createdAt is the date of the commit a tag points at. With main unchanged
+    # since 6 Dec 2026, every release carried that date and on 23 Dec the check
+    # reported "396 hours old" the morning after a release was published.
+    with open(os.path.join(SCRIPTS, "trigger_nightly.sh")) as f:
+        script = f.read()
+    listing = next(line for line in script.splitlines() if "gh release list" in line)
+    assert "publishedAt" in listing and "createdAt" not in listing
+    assert "sort_by(.createdAt)" not in script

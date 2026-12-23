@@ -69,9 +69,12 @@ else
     code=1
 fi
 
-# The newest hub-data release, and how old it is.
-newest=$(gh release list --repo "$REPO" --limit 100 --json tagName,createdAt \
-    --jq '[.[] | select(.tagName | startswith("ne-contracts-hub-data-"))] | sort_by(.createdAt) | last | .createdAt // empty' 2>/dev/null)
+# The newest hub-data release, and how old it is. By publishedAt, never createdAt:
+# a release's createdAt is the date of the commit its tag points at, so with main
+# unchanged since 6 Dec every release read as made that day, and on 23 Dec this
+# said "396 hours old" the morning after the 21 Dec night was published.
+newest=$(gh release list --repo "$REPO" --limit 100 --json tagName,publishedAt \
+    --jq '[.[] | select(.tagName | startswith("ne-contracts-hub-data-"))] | sort_by(.publishedAt) | last | .publishedAt // empty' 2>/dev/null)
 if [ -z "$newest" ]; then
     echo "could not read the release list; not judging staleness"
 else

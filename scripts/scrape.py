@@ -2313,7 +2313,11 @@ def run_sweep(args):
             writer.writerows(rows)
             f.flush()
             os.fsync(f.fileno())
-            append_documents(entries, os.path.join(ROOT, DOCUMENTS_JSONL))
+            # Marked, so build_site never takes a record that had already ended when this
+            # first found it for a new one (change_log.py). The ledger says the same today,
+            # but only while it keeps the entry: LEDGER_MAX_AGE_DAYS prunes it.
+            append_documents([dict(e, via="sweep") for e in entries],
+                             os.path.join(ROOT, DOCUMENTS_JSONL))
             ledger.update((ledger_key(row[9]), today) for row in rows)
             appended["rows"] += len(rows)
 

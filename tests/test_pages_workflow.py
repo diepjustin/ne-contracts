@@ -73,6 +73,8 @@ def test_only_the_page_its_manifest_and_the_payload_are_staged():
     assert "rsync" not in STAGE and "./ _site" not in STAGE, "copying the checkout publishes repo internals"
     assert "cp index.html manifest.json _site/" in STAGE
     assert "cp -R d _site/d" in STAGE
+    # The RSS feed, at a fixed address, from the build the manifest names (what changed, Dec 2026).
+    assert 'cp "$built/feed.xml" _site/feed.xml' in STAGE
     for internal in ("scripts", "tests", "README", "requirements", "eslint", "LICENSE", "data"):
         assert internal not in STAGE, "%s must not be staged" % internal
 

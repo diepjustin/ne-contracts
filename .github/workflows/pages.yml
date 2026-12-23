@@ -329,7 +329,7 @@ jobs:
             | jq -r 'sort_by(.createdAt) | reverse | .[3:] | .[].id' \
             | xargs -r -n1 gh cache delete
 
-      # Stage what actually gets published, and nothing else: the page, the
+      # Stage what actually gets published, and nothing else: the page, the feed, the
       # manifest, and d/ (the build the manifest names, plus d/rows/ for
       # ne-connect). index.html fetches nothing outside manifest.json and the
       # manifest's d/<buildId>/. An allowlist on purpose -- this used to copy
@@ -342,6 +342,11 @@ jobs:
           mkdir -p _site
           cp index.html manifest.json _site/
           cp -R d _site/d
+          # The RSS feed at a fixed address, so a reader subscribes once. It is written into
+          # the build (change_log.py), so a night that reuses the cached payload republishes
+          # the feed that goes with it rather than none.
+          built=$(python3 -c "import json;print(json.load(open('manifest.json'))['dir'])")
+          if [ -f "$built/feed.xml" ]; then cp "$built/feed.xml" _site/feed.xml; fi
           # Optional extras a page might add later; none exist today.
           for extra in 404.html favicon.ico robots.txt; do
             if [ -f "$extra" ]; then cp "$extra" _site/; fi

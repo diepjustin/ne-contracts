@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-j/3wiaVNNeP24ZwjIvmIrNUsLD1DKVu585vr0SOFbZE='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-30DNGItkwCLHo0I7omV1oOAD7Jc0myUerwSM8B38pKY='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Nebraska State Contracts &amp; Purchase Orders</title>
 <link rel="alternate" type="application/rss+xml" title="What changed: new records and amounts" href="feed.xml">
@@ -10,7 +10,10 @@
 <style>
   :root {
     --canvas: #f2f2ef; --bg: #ffffff; --panel: #f5f6f8; --border: #e1e4ea; --text: #14181d;
-    --muted: #626b76; --accent: #d00000; --accent-soft: #fdecec;
+    /* #d00000 until Dec 2026: a fire-engine red on every link, pill and button
+       was much of why the page read as busy. This deeper red keeps the hue
+       (8.1:1 on white, was 5.9:1) and stops shouting. */
+    --muted: #5d6570; --accent: #a3161c; --accent-soft: #fbeeee;
     --row-alt: #fafbfc; --shadow: 0 1px 2px rgba(20,24,29,.06), 0 6px 14px rgba(20,24,29,.08);
     /* #0a7d3f until Oct 2026: 4.33:1 on the detail panel and 4.11:1 on the open row,
        where the pill's own tint sits over theirs. This is 4.7:1 at worst. */
@@ -70,20 +73,19 @@
   .skip:focus { top: 8px; }
   /* Focused only as the skip link's target, never by Tab: no ring around the whole tool. */
   main:focus { outline: none; }
+  /* One white surface, Dec 2026. The header and the filter bar were two
+     floating cards with shadows on a grey canvas, and the frames added to the
+     noise without separating anything a rule line could not. */
   body {
-    margin: 0; background: var(--canvas); color: var(--text);
+    margin: 0; background: var(--bg); color: var(--text);
     font: 15px/1.5 var(--sans);
   }
-  header {
-    margin: 18px 20px 0; padding: 22px 26px;
-    background: var(--bg); border: 1px solid var(--border);
-    border-radius: var(--radius); box-shadow: var(--shadow);
-  }
+  header { padding: 20px 24px 6px; background: var(--bg); }
   .head-row {
     display: flex; align-items: flex-start; justify-content: space-between;
     gap: 10px 24px; flex-wrap: wrap;
   }
-  h1 { margin: 0 0 8px; font: 600 26px/1.25 var(--serif); letter-spacing: -.01em; }
+  h1 { margin: 0 0 6px; font: 600 25px/1.25 var(--serif); letter-spacing: -.01em; }
   .sub { color: var(--muted); font-size: 13.5px; }
   /* Three short paragraphs rather than one run-on line. Bounded so the text
      stays readable on a wide monitor, where the table wants every pixel but
@@ -116,24 +118,17 @@
   .gap-note b { font-weight: 600; }
   .sub a { color: inherit; }
   .updated {
-    color: var(--muted); font-size: 11px; text-transform: uppercase;
-    letter-spacing: .06em; font-weight: 600; text-align: right; flex-shrink: 0;
-    font-family: var(--mono);
+    color: var(--muted); font-size: 13px; text-align: right; flex-shrink: 0; padding-top: 6px;
   }
-  .updated b {
-    display: block; margin-top: 3px; color: var(--text); font-size: 13px;
-    text-transform: none; letter-spacing: 0; font-weight: 600; white-space: nowrap;
-  }
+  .updated b { margin-left: 4px; color: var(--text); font-weight: 600; white-space: nowrap; }
   @media (max-width: 640px) {
     .updated, .updated b { text-align: left; }
   }
 
   .controls {
-    display: flex; flex-wrap: wrap; gap: 16px 0; align-items: flex-end;
-    margin: 12px 20px 16px; padding: 14px 18px;
-    background: var(--bg); border: 1px solid var(--border);
-    border-radius: var(--radius); box-shadow: var(--shadow);
-    position: sticky; top: 12px; z-index: 5;
+    display: flex; flex-wrap: wrap; gap: 12px 0; align-items: flex-end;
+    padding: 10px 24px 14px; background: var(--bg);
+    position: sticky; top: 0; z-index: 5;
   }
   /* Sticky only where it fits under itself. The bar wraps as the window
      narrows -- 166px tall at 1366 wide, 242 at 1024, 318 at 768, 391 just
@@ -162,18 +157,50 @@
      wraps as a unit and a divider marks where one kind of control ends and
      the next begins -- functional, not decorative, so it survives the
      "colored border" rule below by not being colored. */
+  /* Dec 2026: the divider lines between groups are gone with the groups that
+     moved under More filters; the gap alone now tells the search from the rest. */
   .control-group {
-    display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end;
-    padding: 0 18px; border-left: 1px solid var(--border);
+    display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; padding: 0 20px 0 0;
   }
-  .control-group:first-child { padding-left: 0; border-left: none; }
-  .control-group.actions { margin-left: auto; }
-  @media (max-width: 900px) {
-    .control-group { padding-left: 0; border-left: none; padding-right: 0; }
-    .control-group.actions { margin-left: 0; }
+  .filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  /* Sentence case, not small capitals: thirteen spaced-out uppercase labels
+     were the loudest thing on the page and the least read. */
+  .field label { font-size: 12.5px; color: var(--muted); font-weight: 600; }
+  .search-group .checks { min-height: 38px; }
+  #q { width: 420px; }
+  /* "Also search" beside its boxes, in the input's height, not a label row of its own. */
+  .field.also { flex-direction: row; align-items: center; gap: 12px; min-height: 38px; }
+  #filters-toggle { display: none; }
+  /* More filters: a summary that reads like the other boxes, and a panel that
+     floats over the table, as the agency list does, so opening it never moves
+     the rows. */
+  .more { position: relative; }
+  .more summary {
+    list-style: none; cursor: pointer; display: flex; align-items: center; gap: 6px;
+    height: 38px; padding: 0 12px; border: 1px dashed var(--border); border-radius: 7px;
+    font-size: 14px; font-weight: 600; white-space: nowrap; max-width: 46ch;
   }
-  .field { display: flex; flex-direction: column; gap: 5px; }
-  .field label { font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); font-weight: 700; }
+  .more summary::-webkit-details-marker { display: none; }
+  .more summary::after {
+    content: ""; width: 6px; height: 6px; flex-shrink: 0; margin-left: 2px;
+    border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor;
+    transform: rotate(45deg) translateY(-2px);
+  }
+  .more summary:hover { border-color: var(--accent); color: var(--accent); }
+  /* A filter is set in here: the summary says which, solid-bordered, so a
+     reader never misreads a filtered count as the whole database. */
+  .more.set summary { border-style: solid; border-color: var(--text); }
+  #more-n { font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
+  .more-body {
+    position: absolute; top: calc(100% + 6px); left: 0; z-index: 6;
+    display: flex; flex-direction: column; gap: 14px; padding: 14px 16px;
+    background: var(--bg); border: 1px solid var(--border); border-radius: 10px;
+    box-shadow: var(--shadow); width: max-content; max-width: calc(100vw - 32px);
+  }
+  .more-body .control-group { padding: 0; }
+  #reset { align-self: flex-end; border-color: transparent; background: none; padding: 7px 6px; text-decoration: underline; text-underline-offset: 2px; }
+  #reset:hover { color: var(--accent); }
   input, select, button {
     font: inherit; padding: 7px 10px; border: 1px solid var(--border);
     border-radius: 7px; background: var(--bg); color: var(--text);
@@ -208,9 +235,8 @@
     padding: 7px 0; white-space: nowrap; cursor: pointer; color: var(--text);
   }
   .check input { width: auto; padding: 0; margin: 0; }
-  /* Two boxes in the height of one input, so the bar keeps its two rows. */
-  .checks { display: flex; flex-direction: column; justify-content: center; min-height: 38px; gap: 2px; }
-  .checks .check { padding: 1px 0; }
+  .checks { display: flex; align-items: center; gap: 14px; }
+  .checks .check { padding: 0; }
   .checks .check[hidden] { display: none; }
   .check.busy { color: var(--muted); cursor: progress; }
   .num { width: 108px; }
@@ -226,13 +252,18 @@
   .btn-primary { border-color: var(--accent); color: var(--accent); }
   .btn-primary:hover { background: var(--accent-soft); }
   #reset { color: var(--muted); font-weight: 500; }
+  .exports { display: flex; gap: 8px; font-family: var(--sans); }
+  .exports button { font-size: 13px; padding: 4px 10px; }
 
   .status {
-    padding: 10px 24px; font-size: 13px; color: var(--muted);
-    border-bottom: 1px solid var(--border); display: flex; gap: 14px; flex-wrap: wrap;
-    align-items: center; background: var(--bg); font-family: var(--mono);
+    padding: 8px 24px; font-size: 14px; color: var(--muted);
+    border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
+    display: flex; gap: 8px 14px; flex-wrap: wrap;
+    align-items: center; background: var(--bg); font-variant-numeric: tabular-nums;
   }
   .status b { color: var(--text); font-weight: 600; }
+  /* The count wraps inside itself before it pushes Show and the exports to a line of their own. */
+  #count { flex: 1 1 420px; min-width: 0; }
   #exp button { padding: 1px 8px; font-size: 12px; font-weight: 500; margin-left: 8px; font-family: var(--sans); }
 
   /* Fixed height on purpose. The table below is virtualised on the assumption
@@ -338,8 +369,8 @@
   table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
   thead th {
     position: sticky; top: 0; background: var(--panel); z-index: 2;
-    text-align: left; padding: 10px 10px; font-size: 11px; text-transform: uppercase;
-    letter-spacing: .06em; font-weight: 700; color: var(--muted); border-bottom: 1px solid var(--border);
+    text-align: left; padding: 9px 10px; font-size: 12.5px;
+    font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--border);
     cursor: pointer; white-space: nowrap; user-select: none;
   }
   thead th:hover { color: var(--accent); }
@@ -366,20 +397,22 @@
   tbody tr[tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   /* The body only holds focus for a moment, until Tab reaches a row (see render()). */
   #rows:focus { outline: none; }
-  .amt { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; font-family: var(--mono); }
-  .dt  { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--muted); font-family: var(--mono); }
+  /* Tabular figures in the page's own face, not monospace (Dec 2026): the
+     digits still line up by place, without a third typeface on every row. */
+  .amt { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .dt  { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--muted); }
   .vendor { min-width: 200px; }
   /* First seen: blank for the records already listed when the nightly began, which is
      most of them, so it is the quietest column. */
-  .seen { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--muted); font-family: var(--mono); }
+  .seen { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--muted); }
   #detail .history { margin: 2px 0 5px; font-size: 12px; color: var(--muted); }
   #detail .history ul { margin: 2px 0 0; padding-left: 18px; }
   #detail .history .new { color: var(--text); font-weight: 600; }
-  .doc a { color: var(--accent); text-decoration: none; font-variant-numeric: tabular-nums; font-family: var(--mono); font-weight: 600; }
+  .doc a { color: var(--accent); text-decoration: none; font-variant-numeric: tabular-nums; font-weight: 600; }
   .doc a:hover { text-decoration: underline; }
   .pill {
     display: inline-block; padding: 1px 8px; border-radius: 20px;
-    font: 600 11px/1.5 var(--mono); letter-spacing: .03em; text-transform: uppercase;
+    font: 600 12px/1.5 var(--sans);
     border: 1px solid var(--border); white-space: nowrap;
   }
   .pill.active { color: var(--active); border-color: var(--active-border); background: var(--active-bg); }
@@ -496,7 +529,17 @@
   @media (max-width: 720px) {
     #scroller { height: calc(100vh - 300px); }
     body.has-detail #scroller { height: calc(100vh - 300px - 132px); }
-    header, .controls { margin-left: 0; margin-right: 0; border-radius: 0; }
+    header { padding: 14px 14px 4px; }
+    .controls { padding: 8px 14px 12px; gap: 10px; }
+    .control-group { padding-right: 0; }
+    .search-group, .search-group .field { width: 100%; }
+    #q { min-width: 0; width: 100%; }
+    /* Phones: the filters behind one button (see #filters-toggle). */
+    #filters-toggle { display: inline-flex; align-items: center; gap: 6px; }
+    .filters { display: none; width: 100%; }
+    body.filters-open .filters { display: flex; }
+    .more { width: 100%; }
+    .more-body { position: static; width: auto; box-shadow: none; margin-top: 8px; }
   }
   /* Phones: each row is a card. As a table, eight columns at 375px pushed the
      scroller to 658px wide and cut amounts mid-number -- "$38,025," for $38.0
@@ -550,11 +593,10 @@
       <h1>Nebraska State Contracts &amp; Purchase Orders</h1>
       <div class="sub">
         <p>
-          Scraped from the <a href="https://statecontracts.nebraska.gov/" target="_blank" rel="noopener">Nebraska State Contracts Database</a>
-          and rebuilt as one searchable page. Covers all state agencies, boards and commissions,
-          plus the University of Nebraska and Nebraska State College systems. The state's database
-          holds only documents that were still active on 1 January 2014, so earlier years are
-          sparse for that reason rather than because less was spent.
+          Every state agency, board and commission, plus the University of Nebraska and the State
+          Colleges, rebuilt nightly from the <a href="https://statecontracts.nebraska.gov/" target="_blank" rel="noopener">Nebraska State Contracts Database</a>.
+          Years before 2014 are sparse because the state loaded only documents still active on
+          1 January 2014, not because less was spent.
         </p>
         <details>
           <summary>How this page works</summary>
@@ -622,15 +664,15 @@
 <main id="main" tabindex="-1">
 
 <div class="controls">
-  <div class="control-group">
+  <div class="control-group search-group">
     <div class="field">
-      <label for="q">Search vendor or document #</label>
+      <label for="q">Search vendors or document numbers</label>
       <input id="q" type="search" placeholder="e.g. amazon, fisher scientific, 4800185035" autocomplete="off">
     </div>
-    <div class="field">
+    <div class="field also">
       <label for="indesc">Also search</label>
-      <!-- Stacked, not side by side: a field of its own beside this one pushed the
-           Export buttons to a third row at 1366px, 76px taken from the table. -->
+      <!-- Side by side again since Dec 2026: the exports moved to the status bar
+           and the amount and year boxes under More filters, so this row has room. -->
       <div class="checks">
         <label class="check"><input type="checkbox" id="indesc"> descriptions</label>
         <!-- Shown only on a build that carries the AI-summary index. Its own box,
@@ -639,6 +681,11 @@
       </div>
     </div>
   </div>
+  <!-- Phones only: everything but the search sits behind this, so the first record
+       is on the first screen (Dec 2026: it started about 1,330px down at 390x844).
+       Its count says how many filters are set while they are out of sight. -->
+  <button type="button" id="filters-toggle" aria-expanded="false" aria-controls="filters">Filters<span id="filters-n"></span></button>
+  <div class="filters" id="filters">
   <div class="control-group">
     <div class="field">
       <label for="type">Type</label>
@@ -660,35 +707,6 @@
            for its value, and its options are indices into meta.entities, so the
            box above only has to keep this in step. -->
       <select id="entity" hidden><option value="">All</option></select>
-    </div>
-  </div>
-  <!-- Amounts ahead of dates, and each its own group, for the wrap: the bar is
-       two rows at 1366px wide only if this short group can finish the first
-       row. As one group of five the "Began or ends" box pushed the buttons to
-       a third row, 76px taken from the table on the commonest laptop. -->
-  <div class="control-group">
-    <div class="field">
-      <label for="min">Min $</label>
-      <input id="min" class="num" type="number" placeholder="0" inputmode="numeric">
-    </div>
-    <div class="field">
-      <label for="max">Max $</label>
-      <input id="max" class="num" type="number" placeholder="any" inputmode="numeric">
-    </div>
-  </div>
-  <div class="control-group">
-    <div class="field">
-      <label for="y0">Begins from</label>
-      <!-- 2014, not the earliest year in the data. A record beginning in 1977 does
-           exist, but the state's database only ever loaded documents still active
-           on 1 Jan 2014, so a filter starting earlier returns a handful of
-           survivors and reads as though the state barely spent: 2013 holds 5,135
-           rows against 2014's 46,701. The placeholder should not invite that. -->
-      <input id="y0" class="yr" type="number" placeholder="2014" inputmode="numeric">
-    </div>
-    <div class="field">
-      <label for="y1">Begins through</label>
-      <input id="y1" class="yr" type="number" placeholder="2030" inputmode="numeric">
     </div>
     <div class="field">
       <label for="when">When</label>
@@ -714,6 +732,37 @@
       </select>
     </div>
   </div>
+  <!-- The filters a reader reaches for less often (Dec 2026 "the page is very busy").
+       Never silent about what it holds: its summary names every filter set inside,
+       so a shared link that sets one still shows it with the panel shut. -->
+  <details class="more" id="more">
+    <summary id="more-sum">More filters<span id="more-n"></span></summary>
+    <div class="more-body">
+  <div class="control-group">
+    <div class="field">
+      <label for="min">Min $</label>
+      <input id="min" class="num" type="number" placeholder="0" inputmode="numeric">
+    </div>
+    <div class="field">
+      <label for="max">Max $</label>
+      <input id="max" class="num" type="number" placeholder="any" inputmode="numeric">
+    </div>
+  </div>
+  <div class="control-group">
+    <div class="field">
+      <label for="y0">Begins from</label>
+      <!-- 2014, not the earliest year in the data. A record beginning in 1977 does
+           exist, but the state's database only ever loaded documents still active
+           on 1 Jan 2014, so a filter starting earlier returns a handful of
+           survivors and reads as though the state barely spent: 2013 holds 5,135
+           rows against 2014's 46,701. The placeholder should not invite that. -->
+      <input id="y0" class="yr" type="number" placeholder="2014" inputmode="numeric">
+    </div>
+    <div class="field">
+      <label for="y1">Begins through</label>
+      <input id="y1" class="yr" type="number" placeholder="2030" inputmode="numeric">
+    </div>
+  </div>
   <div class="control-group">
     <div class="field" id="descfield" hidden>
       <label for="desc">Description</label>
@@ -728,19 +777,9 @@
       <label class="check"><input type="checkbox" id="baddates"> ends before it begins</label>
     </div>
   </div>
-  <div class="control-group actions">
-    <div class="field">
-      <label>&nbsp;</label>
-      <button id="csv" class="btn-primary" title="Every filtered row, with a shareable link back to this page">Export CSV</button>
     </div>
-    <div class="field">
-      <label>&nbsp;</label>
-      <button id="csv-src" title="Same, but with each document's own address on the state's site — needs an extra download">Export + source links</button>
-    </div>
-    <div class="field">
-      <label>&nbsp;</label>
-      <button id="reset">Reset</button>
-    </div>
+  </details>
+  <button id="reset" type="button">Reset</button>
   </div>
 </div>
 
@@ -764,6 +803,11 @@
       <option value="agency">Totals by agency</option>
       <option value="year">Totals by year begun</option>
     </select>
+  </span>
+  <!-- Beside the count they export, rather than in the filter bar (Dec 2026). -->
+  <span class="exports">
+    <button id="csv" type="button" class="btn-primary" title="Every filtered row, with a shareable link back to this page">Export CSV</button>
+    <button id="csv-src" type="button" title="Same, but with each document's own address on the state's site — needs an extra download">CSV with source links</button>
   </span>
 </div>
 
@@ -1804,7 +1848,34 @@
   // What the last apply() filtered and sorted by, and how many rows it kept.
   var lastKey = null, lastCount = -1;
 
+  // What More filters holds and how many filters the phone's Filters button
+  // hides, said on the controls themselves. Both panels can be shut while a
+  // filter in them is set (a shared link, a reader who closed it), and a count
+  // read as the whole database when it is not is exactly the misquote this page
+  // exists to prevent. (Dec 2026 redesign.)
+  function showFilterSummary() {
+    var parts = [];
+    function money(v) { var n = Number(v); return "$" + (isFinite(n) ? n.toLocaleString("en-US") : v); }
+    var mn = $("min").value.trim(), mx = $("max").value.trim();
+    var y0 = $("y0").value.trim(), y1 = $("y1").value.trim();
+    if (mn) parts.push("min " + money(mn));
+    if (mx) parts.push("max " + money(mx));
+    if (y0 && y1) parts.push("begins " + y0 + "–" + y1);
+    else if (y0) parts.push("begins from " + y0);
+    else if (y1) parts.push("begins through " + y1);
+    // Inert on a build without descsrc.bin (see showState), so not counted there.
+    if ($("desc").value && !$("descfield").hidden) parts.push($("desc").value === "1" ? "has a description" : "no description");
+    if ($("baddates").checked) parts.push("ends before it begins");
+    $("more-n").textContent = parts.length ? "· " + parts.join(", ") : "";
+    $("more-sum").title = parts.length ? "Set here: " + parts.join(", ") : "";
+    $("more").classList.toggle("set", parts.length > 0);
+    var n = parts.length;
+    ["type", "status", "entity", "when"].forEach(function (id) { if ($(id).value) n++; });
+    $("filters-n").textContent = n ? " (" + n + " set)" : "";
+  }
+
   function apply() {
+    showFilterSummary();
     var q = $("q").value.trim().toLowerCase();
     term = q;
     vplan = q ? vendorPlan(q) : null;
@@ -4354,6 +4425,20 @@
     $("indesc").addEventListener("change", function () { setSearchDesc($("indesc").checked); });
     $("inai-field").hidden = !aiSearchable();
     $("inai").addEventListener("change", function () { setSearchText(true, $("inai").checked); });
+    $("filters-toggle").addEventListener("click", function () {
+      var open = document.body.classList.toggle("filters-open");
+      this.setAttribute("aria-expanded", String(open));
+      fitScroller();
+    });
+    // More filters floats over the table on a wide screen, so it shuts the way
+    // the agency list does: a click elsewhere, or Escape back to its summary.
+    var more = $("more");
+    document.addEventListener("click", function (e) {
+      if (more.open && !(narrow && narrow.matches) && !more.contains(e.target)) more.open = false;
+    });
+    more.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && more.open) { more.open = false; $("more-sum").focus(); }
+    });
     $("csv").addEventListener("click", exportPermalinks);
     $("csv-src").addEventListener("click", exportWithSources);
     $("reset").addEventListener("click", function () {

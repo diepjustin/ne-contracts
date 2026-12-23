@@ -600,6 +600,11 @@ async function checkPage(browser, base, name) {
 
   // The agency list has to open on the screen. Until Nov 2026 a phone showed it 135px
   // off the left edge: it is wider than the box and was hung off the box's right side.
+  // On a phone the filters sit behind one button since Dec 2026; open it the way a reader would.
+  if (await page.isVisible("#filters-toggle")) {
+    await page.click("#filters-toggle");
+    if (!(await page.isVisible("#entity-q"))) fail(`${name}: filters`, "the Filters button did not show the filters");
+  }
   await page.focus("#entity-q");
   const list = await page.$eval("#entity-list", (l) => {
     const r = l.getBoundingClientRect();

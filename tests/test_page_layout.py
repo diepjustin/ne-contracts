@@ -147,7 +147,9 @@ def test_filter_bar_scrolls_away_on_phones(width, height):
 def test_filter_bar_stays_pinned_where_it_fits(width, height):
     # The desktop and tablet behaviour the bar was designed for.
     assert computed("position", ".controls", width, height) == "sticky"
-    assert computed("top", ".controls", width, height) == "12px"
+    # 0 since the Dec 2026 redesign put the header and the bar on one surface;
+    # 12px was the gap between two floating cards.
+    assert computed("top", ".controls", width, height) == "0"
 
 
 def test_sticky_only_where_bar_and_minimum_table_both_fit():
@@ -163,7 +165,7 @@ def test_sticky_only_where_bar_and_minimum_table_both_fit():
         for height in range(300, 1400, 5):
             if computed("position", ".controls", width, height, parsed) != "sticky":
                 continue
-            top = int(computed("top", ".controls", width, height, parsed)[:-len("px")])
+            top = int(computed("top", ".controls", width, height, parsed).removesuffix("px"))
             assert height >= top + bar + floor, (
                 "sticky at %dx%d, where a %dpx bar leaves the table %dpx"
                 % (width, height, bar, height - top - bar))
@@ -195,7 +197,7 @@ def test_sticky_never_returns_in_the_narrow_band_where_the_bar_is_tallest():
         for height in range(300, 1400, 5):
             if computed("position", ".controls", width, height, parsed) != "sticky":
                 continue
-            top = int(computed("top", ".controls", width, height, parsed)[:-len("px")])
+            top = int(computed("top", ".controls", width, height, parsed).removesuffix("px"))
             assert height >= top + worst_case_bar + floor, (
                 "sticky at %dx%d, where even the shortest narrow-band bar leaves the table %dpx"
                 % (width, height, height - top - worst_case_bar))

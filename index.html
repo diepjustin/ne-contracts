@@ -2,9 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-N8QkrcU93mLgpIPnkXPNqC1PgT/5L6yxgehWczcpmrU='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-j/3wiaVNNeP24ZwjIvmIrNUsLD1DKVu585vr0SOFbZE='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Nebraska State Contracts &amp; Purchase Orders</title>
+<link rel="alternate" type="application/rss+xml" title="What changed: new records and amounts" href="feed.xml">
 <meta name="description" content="Searchable database of Nebraska state agency and university contracts and purchase orders from the Nebraska State Contracts Database.">
 <style>
   :root {
@@ -23,6 +24,9 @@
        reads as "look twice" rather than as the accent's "this is a link". */
     --warn: #8a4b00; --warn-soft: #fff4e0;
     --mark: #fff1b8;
+    /* The totals chart's one series: a blue nowhere else on the page, so a bar
+       is never read as a link (--accent) or a warning (--warn). */
+    --bar: #3d6aa8;
     --radius: 10px;
     --scroll-thumb: #c9cdd4; --scroll-track: transparent;
     --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
@@ -38,6 +42,7 @@
       --ai-accent: #c4b5fd; --ai-accent-soft: #241c33;
       --warn: #f5b55c; --warn-soft: #2b2112;
       --mark: #3a3000;
+      --bar: #7ea6dc;
       --scroll-thumb: #3a4048; --scroll-track: transparent;
     }
   }
@@ -364,6 +369,12 @@
   .amt { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; font-family: var(--mono); }
   .dt  { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--muted); font-family: var(--mono); }
   .vendor { min-width: 200px; }
+  /* First seen: blank for the records already listed when the nightly began, which is
+     most of them, so it is the quietest column. */
+  .seen { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--muted); font-family: var(--mono); }
+  #detail .history { margin: 2px 0 5px; font-size: 12px; color: var(--muted); }
+  #detail .history ul { margin: 2px 0 0; padding-left: 18px; }
+  #detail .history .new { color: var(--text); font-weight: 600; }
   .doc a { color: var(--accent); text-decoration: none; font-variant-numeric: tabular-nums; font-family: var(--mono); font-weight: 600; }
   .doc a:hover { text-decoration: underline; }
   .pill {
@@ -397,6 +408,74 @@
   mark {
     background: var(--mark); color: inherit; padding: 0 1px; border-radius: 2px;
     text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 2px;
+  }
+  /* Totals: the rows shown, added up by vendor, agency or year. It takes the
+     table's place rather than sitting above it, so the records and their sums
+     never compete for the same strip of screen. */
+  .view-by { margin-left: auto; display: flex; align-items: center; gap: 6px; font-family: var(--sans); }
+  .view-by label { color: var(--muted); font-size: 12px; }
+  .view-by select { width: auto; font-size: 13px; padding: 3px 6px; }
+  #totals { overflow: auto; background: var(--bg); }
+  #totals .tot-head { padding: 12px 24px 6px; max-width: 110ch; }
+  #totals .tot-what {
+    margin: 0 0 4px; font-size: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px;
+  }
+  #totals .tot-what button { padding: 4px 10px; font-size: 13px; }
+  #totals .tot-note { margin: 0 0 8px; font-size: 12.5px; color: var(--muted); }
+  #totals .tot-note b { color: var(--text); font-weight: 600; }
+  #totals table { font-size: 13px; }
+  #totals thead th { cursor: default; }
+  #totals thead th:hover { color: var(--muted); }
+  #totals td { padding: 5px 10px; }
+  #totals .g { min-width: 220px; max-width: 46ch; }
+  #totals .g .sub { display: block; color: var(--muted); font-size: 11.5px; }
+  /* Plain text that filters to its group: styled as the link it acts like. */
+  #totals .g button {
+    all: unset; cursor: pointer; color: var(--accent); text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  #totals .g button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  /* One series, so one hue and no legend; the number beside each bar is the
+     value, and the table it sits in is the table view. */
+  #totals .barcell { width: 30%; min-width: 120px; }
+  #totals .barcell div { display: flex; align-items: center; gap: 8px; }
+  #totals .barcell i {
+    display: block; flex: 0 0 auto; height: 10px; min-width: 1px; border-radius: 0 4px 4px 0;
+    background: var(--bar);
+  }
+  #totals .barcell .track { flex: 1 1 auto; display: block; }
+  #totals .barcell i.zero { background: none; }
+  #totals .share { color: var(--muted); }
+  #totals .big a { color: var(--accent); font-family: var(--mono); font-weight: 600; text-decoration: none; }
+  #totals .big a:hover { text-decoration: underline; }
+  #totals .big .oddnote {
+    display: inline-block; margin-top: 2px; padding: 0 6px; border-radius: 4px; font-size: 11.5px;
+    background: var(--warn-soft); border-left: 3px solid var(--warn);
+  }
+  #totals .tot-more { padding: 8px 24px 16px; margin: 0; color: var(--muted); font-size: 12.5px; }
+  #totals .lbl { display: none; }
+  /* Phones: each group a card, as the records are. Five columns at 390px
+     pushed the largest record, and the note saying it is most of the total,
+     off the right edge. The cells name themselves (.lbl) since the header
+     row is not shown. */
+  @media (max-width: 720px) {
+    .view-by { margin-left: 0; }
+    #totals .tot-head { padding: 10px 12px 4px; }
+    #totals table, #totals tbody { display: block; }
+    #totals thead { display: none; }
+    #totals tbody tr {
+      display: grid; grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-areas: "g g" "tot rec" "big big";
+      gap: 2px 10px; padding: 8px 12px; border-bottom: 1px solid var(--border);
+    }
+    #totals tbody td { padding: 0; border: none; min-width: 0; max-width: none; }
+    #totals td.g { grid-area: g; }
+    #totals td.tot { grid-area: tot; text-align: left; font-weight: 600; }
+    #totals td.rec { grid-area: rec; }
+    #totals td.big { grid-area: big; }
+    #totals td.barcell { display: none; }
+    #totals .lbl { display: inline; color: var(--muted); font-family: var(--sans); font-weight: 400; }
+    #totals .tot-more { padding: 8px 12px 16px; }
   }
   .empty { padding: 50px 20px; text-align: center; color: var(--muted); }
   #load { padding: 50px 20px; text-align: center; color: var(--muted); background: var(--bg); }
@@ -455,6 +534,9 @@
     #scroller td.end { grid-area: end; font-size: 12px; white-space: nowrap; }
     #scroller td.end::before { content: "\2013\00a0"; }
     #scroller td.ag { grid-area: agency; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* No room on the card's three lines. Its sort button stays in the header row, and
+       the panel a tap opens says when the record was first seen. */
+    #scroller td.seen { display: none; }
   }
 </style>
 </head>
@@ -485,8 +567,8 @@
             word order do not matter: <i>je dunn</i> also finds J.E. DUNN, and <i>john smith</i>
             finds SMITH, JOHN W. Spellings are found together, not merged — each stays its own
             vendor in the table and the export. The Agency box also answers to names in everyday
-            use, such as DOT, DHHS and UNL, and fills in the state's own. <i>Began or ends</i>
-            counts its days from the date this data was last updated, not from today, and leaves
+            use, such as DOT, DHHS and UNL, and fills in the state's own. <i>When</i>
+            counts the state's dates from the date this data was last updated, not from today, and leaves
             out records with no date to count.
           </p>
           <p>
@@ -497,6 +579,15 @@
             through its AI summary is marked <span class="aimatch" aria-hidden="true">AI</span>:
             the summary is a computer model's reading of the document, not the state's words, and
             can be wrong, so check the document before relying on it.
+          </p>
+          <p>
+            <i>First seen</i> is the date this site's nightly scrape first found a record, not a
+            date the state publishes: the record appeared on the state's site some time after the
+            previous night's scrape. It is blank for records that were already listed when the
+            nightly began on 11 September 2026. The <i>When</i> box finds new records and amounts the
+            state changed; a record first found already ended is not counted as new. Click a row
+            for every change recorded to it, and follow the
+            <a href="feed.xml">RSS feed</a> for one entry a night.
           </p>
           <p>
             Document numbers link to the original PDF on the state's servers at
@@ -600,15 +691,26 @@
       <input id="y1" class="yr" type="number" placeholder="2030" inputmode="numeric">
     </div>
     <div class="field">
-      <label for="when">Began or ends</label>
-      <!-- Counted from the day of the data; start() puts that date in the title. -->
+      <label for="when">When</label>
+      <!-- Counted from the day of the data; start() puts that date in the title. The
+           first group is this site's own observations (firstseen.bin, changes.json) and
+           is offered only once they load; the second is the state's own dates. -->
       <select id="when">
         <option value="">Any time</option>
-        <option value="began30">Began, last 30 days</option>
-        <option value="began90">Began, last 90 days</option>
-        <option value="ends30">Ends, next 30 days</option>
-        <option value="ends90">Ends, next 90 days</option>
-        <option value="ends180">Ends, next 180 days</option>
+        <optgroup label="Seen by the nightly scrape" id="when-seen" hidden disabled>
+          <option value="new1">New, last night</option>
+          <option value="new7">New, last 7 days</option>
+          <option value="new30">New, last 30 days</option>
+          <option value="amt7">Amount changed, last 7 days</option>
+          <option value="amt30">Amount changed, last 30 days</option>
+        </optgroup>
+        <optgroup label="The state's dates">
+          <option value="began30">Began, last 30 days</option>
+          <option value="began90">Began, last 90 days</option>
+          <option value="ends30">Ends, next 30 days</option>
+          <option value="ends90">Ends, next 90 days</option>
+          <option value="ends180">Ends, next 180 days</option>
+        </optgroup>
       </select>
     </div>
   </div>
@@ -651,9 +753,23 @@
        sentence is rewritten each time and half of it read alone says nothing. -->
   <span id="count" role="status" aria-atomic="true">Loading data…</span>
   <span id="exp" hidden><span id="exp-text"></span><button id="exp-cancel" type="button">Cancel</button></span>
+  <!-- Records or their totals. Hidden until the data has loaded, since totals of
+       nothing are no answer. The options carry the URL's by= values. -->
+  <span class="view-by" id="view-by" hidden>
+    <label for="by">Show</label>
+    <select id="by" aria-controls="totals">
+      <option value="">Records</option>
+      <option value="vendor">Totals by vendor</option>
+      <option value="company">Totals by company (hand-reviewed)</option>
+      <option value="agency">Totals by agency</option>
+      <option value="year">Totals by year begun</option>
+    </select>
+  </span>
 </div>
 
 <div id="detail" role="region" aria-live="polite" aria-label="Document description" hidden></div>
+
+<div id="totals" role="region" aria-label="Totals" hidden></div>
 
 <div id="load">
   <div id="load-text">Loading…</div>
@@ -671,6 +787,7 @@
       <th data-k="4"><button type="button" class="sort">Ends <span class="ind"></span></button></th>
       <th data-k="5"><button type="button" class="sort">Status <span class="ind"></span></button></th>
       <th data-k="6"><button type="button" class="sort">Agency <span class="ind"></span></button></th>
+      <th data-k="8" class="seen"><button type="button" class="sort" title="The date this site's nightly scrape first found the record; blank if it was already listed when the nightly began">First seen <span class="ind"></span></button></th>
     </tr></thead>
     <tbody id="rows" tabindex="-1"></tbody>
   </table>
@@ -690,6 +807,7 @@
   <a href="https://nebraskalegislature.gov/laws/statutes.php?statute=84-602.04" target="_blank" rel="noopener">Neb. Rev. Stat. § 84-602.04</a>.
   Amounts are as the state recorded them. Active records are re-read nightly, so an amendment
   shows up the night it appears; an expired record keeps the values it had when last collected. <a href="https://github.com/diepjustin/ne-contracts/blob/main/docs/DATA.md#caveats-worth-knowing-before-you-quote-it" target="_blank" rel="noopener">What is in this data, and what is not</a>.
+  New records and changed amounts, one entry a night: <a href="feed.xml">RSS feed</a>.
 </footer>
 
 <script>
@@ -743,6 +861,7 @@
   var DESC_DOC = "descdoc.bin";
   var AI_SRC = "aisrc.bin";
   var AI_DOC = "aidoc.bin";
+  var FIRST_SEEN = "firstseen.bin", CHANGES = "changes.json";
   // The newest AI-summary format this page reads; see ne_format.AI_FORMAT_VERSION.
   // A newer one is not guessed at: its summaries are left off rather than shown
   // under a label that may no longer be true.
@@ -773,6 +892,12 @@
   // documents each summary is of (meta.aiFormatVersion 2), null on a build
   // where every summary is of the row's own document.
   var aiSrc = null, aiDoc = null;
+  // What this site saw happen (change_log.py): per row, the day the nightly first listed
+  // it, as days since 1970 with FIRST_ENDED set on a record first found already Expired,
+  // 0 where unknown; and every logged change, joined to its row. Both null on a build
+  // made before they existed, which then offers no "new" or "changed" filter at all.
+  var firstSeen = null, changeLog = null, changesOf = null;
+  var FIRST_ENDED = 0x8000, DAY_MASK = 0x7FFF;
   var vtokLoad = null;           // promise for vtok.bin, fetched only when needed
 
   // --- view state ---------------------------------------------------------
@@ -809,8 +934,10 @@
   // reads layout and then writes to it, which is a forced reflow per frame.
   // Height only changes when the window resizes or the panel opens or shuts.
   function fitScroller() {
-    if (scroller.hidden) return;
-    var top = scroller.getBoundingClientRect().top;
+    // The totals take the table's place and its height (see setView()).
+    var box = scroller.hidden ? $("totals") : scroller;
+    if (box.hidden) return;
+    var top = box.getBoundingClientRect().top;
     // The footer sits below the table. Leaving it out of the sum fills the
     // window with rows and hides the attribution behind a page scroll.
     var foot = document.querySelector("footer");
@@ -820,7 +947,7 @@
     // fill most of the screen, not show three cards in a 220px strip.
     var floor = narrow && narrow.matches
       ? Math.max(MIN_TABLE_H, Math.round(window.innerHeight * 0.8)) : MIN_TABLE_H;
-    scroller.style.height =
+    box.style.height =
       Math.max(floor, window.innerHeight - top - below) + "px";
   }
 
@@ -1119,7 +1246,7 @@
         RESIDENT.forEach(function (f, i) { files[f] = got[i]; });
         decode();
         return Promise.all([loadVendorGroups(), loadDescSources(), loadDescDocuments(),
-                            loadAiSources(), loadAiDocuments()]);
+                            loadAiSources(), loadAiDocuments(), loadChanges()]);
       });
   }
 
@@ -1222,6 +1349,31 @@
       }, function () {
         descSrc = null;
       });
+  }
+
+  // firstseen.bin (2 bytes a row, mostly zeros, so ~3 KB gzipped) and changes.json
+  // (~60 KB gzipped). Loaded with the page because the First seen column and its sort
+  // need the first, and the When box's "changed" presets the second. Optional, like the
+  // vendor groups: without them the column is blank and the presets are not offered.
+  function loadChanges() {
+    if (!meta.changes) return Promise.resolve();
+    return Promise.all([
+      fetch(BASE + dir + FIRST_SEEN).then(ok).then(function (r) { return r.arrayBuffer(); }),
+      fetch(BASE + dir + CHANGES).then(asJson)
+    ]).then(function (got) {
+      need(got[0].byteLength === N * 2, FIRST_SEEN + " is " + got[0].byteLength + " bytes for " + N + " rows");
+      var c = got[1], n = c.row.length;
+      need(c.field.length === n && c.from.length === n && c.to.length === n && c.seen.length === n,
+           CHANGES + " columns differ in length");
+      firstSeen = new Uint16Array(got[0]);
+      changeLog = c;
+      changesOf = {};
+      for (var k = 0; k < n; k++) (changesOf[c.row[k]] = changesOf[c.row[k]] || []).push(k);
+      $("when-seen").hidden = false;
+      $("when-seen").disabled = false;
+    }, function () {
+      firstSeen = changeLog = changesOf = null;
+    });
   }
 
   // Which of a record's documents each description was read from. Absent on a
@@ -1361,6 +1513,11 @@
       // so ordering by the stored index sorts by none of what is on screen.
       r = rankOf(meta.typeGroups.map(function (g, i) { return g + "\u0000" + meta.types[i]; }));
       return function (a, b) { return r[typeCol[a]] - r[typeCol[b]] || a - b; };
+    }
+    // By day only: a record first found already ended sorts on its date like any other.
+    if (k === 8) {
+      if (!firstSeen) return function (a, b) { return a - b; };
+      return function (a, b) { return (firstSeen[a] & DAY_MASK) - (firstSeen[b] & DAY_MASK) || a - b; };
     }
     return docCmp;
   }
@@ -1512,6 +1669,78 @@
                                   : { ends: true, from: day, to: addDays(day, days) };
   }
 
+  // The When box's first group, which counts this site's own observations rather than
+  // the state's dates: "new" is a record first seen in the window (and not first found
+  // already ended -- the expired sweep finds thousands of those, and they are not new
+  // contracts); "amt" is a record whose amount the log shows moving in the window. The
+  // window ends at meta.changes.latest, the newest night either log holds, for the same
+  // reason the presets above count from the day of the data. "seen-YYYY-MM-DD" is one
+  // night, new or amount changed, which is what each item of feed.xml links to.
+  var SEEN_PRESETS = ["new1", "new7", "new30", "amt7", "amt30"];
+
+  function isoDay(iso) {
+    var p = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || "");
+    return p ? Math.round(Date.UTC(+p[1], +p[2] - 1, +p[3]) / 86400000) : -1;
+  }
+
+  function dayYmd(day) {
+    var d = new Date(day * 86400000);
+    return d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate();
+  }
+
+  // {from, to (day numbers, inclusive), wantNew, wantAmt} or null for any other value.
+  function seenPlan(name, latest) {
+    var one = /^seen-(\d{4}-\d{2}-\d{2})$/.exec(name || "");
+    if (one) {
+      var d = isoDay(one[1]);
+      return d < 0 ? null : { from: d, to: d, wantNew: true, wantAmt: true };
+    }
+    if (SEEN_PRESETS.indexOf(name) < 0 || latest < 0) return null;
+    var days = parseInt(name.replace(/\D+/, ""), 10);
+    return { from: latest - days + 1, to: latest, wantNew: name.charAt(0) === "n",
+             wantAmt: name.charAt(0) === "a" };
+  }
+
+  // Rows the plan keeps, as a byte per row. An amount change counts when the log says
+  // the amount moved; the strings are compared as the state wrote them, so a change of
+  // format alone ("$5.00" to "$5") would count, and has not happened in the log so far.
+  function seenHits(plan) {
+    var hit = new Uint8Array(N), i;
+    if (plan.wantNew) {
+      for (i = 0; i < N; i++) {
+        var v = firstSeen[i];
+        if (v && !(v & FIRST_ENDED) && v >= plan.from && v <= plan.to) hit[i] = 1;
+      }
+    }
+    if (plan.wantAmt) {
+      var c = changeLog;
+      for (i = 0; i < c.row.length; i++) {
+        if (c.field[i] !== 0 || c.from[i] === c.to[i]) continue;
+        var day = isoDay(c.seen[i]);
+        if (day >= plan.from && day <= plan.to) hit[c.row[i]] = 1;
+      }
+    }
+    return hit;
+  }
+
+  function latestNight() { return meta.changes ? isoDay(meta.changes.latest) : -1; }
+
+  // A one-night value has no fixed option; it gets one, named for its date, so the box
+  // shows what the list is (a feed reader's link lands here).
+  function seenOption(value) {
+    var sel = $("when");
+    if (!/^seen-/.test(value) || sel.querySelector('option[value="' + value + '"]')) return;
+    var o = document.createElement("option");
+    o.value = value;
+    o.textContent = "New or changed, " + fmtDate(dayYmd(isoDay(value.slice(5))));
+    $("when-seen").appendChild(o);
+  }
+
+  function seenCell(id) {
+    var v = firstSeen ? firstSeen[id] : 0;
+    return v ? fmtDate(dayYmd(v & DAY_MASK)) : "";
+  }
+
   // The day the data is from, in Nebraska: the scrape's timestamp read in
   // Central time, since a run a little after midnight UTC is still the evening
   // before in Lincoln. Today's date only if the payload carries no date.
@@ -1631,6 +1860,8 @@
     var hasMn = !isNaN(mn), hasMx = !isNaN(mx);
     var wn = whenRange($("when").value, dataDay());
     var wcol = wn ? (wn.ends ? end : begin) : null, w0 = wn ? wn.from : 0, w1 = wn ? wn.to : 0;
+    var sp = firstSeen ? seenPlan($("when").value, latestNight()) : null;
+    var shit = sp ? seenHits(sp) : null;
 
     var order = orderFor(sortKey), out = viewBuf, count = 0, total = 0, odd = 0, top = -1;
     var p = sortDir > 0 ? 0 : N - 1, stop = sortDir > 0 ? N : -1;
@@ -1646,6 +1877,7 @@
       if (d1 && begin[j] && begin[j] > d1) continue;
       // No date is 0, which is below every window, so such a row drops out.
       if (wcol && (wcol[j] < w0 || wcol[j] > w1)) continue;
+      if (shit && !shit[j]) continue;
       if (hasMn && amount[j] < mn) continue;
       if (hasMx && amount[j] > mx) continue;
       if (q && !vhit[vendorIdx[j]] && !(dq && docHas(j, dq))) {
@@ -1683,6 +1915,7 @@
     emptyHint(q);
     render();
     summarize(total, odd, top, aiHits);
+    renderTotals();
     writeState();
   }
 
@@ -1741,6 +1974,266 @@
              'impossible years, as the state published them. Each such row is marked; see ' +
              '&quot;How this page works&quot;.">includes ' + odd.toLocaleString() + " row" +
              (odd === 1 ? "" : "s") + " with odd source values, counted as published</span>" : "");
+  }
+
+  // ----------------------------------------------------------------- totals
+
+  // The rows shown, added up by vendor, agency or the year they begin. Our
+  // arithmetic over the state's recorded amounts, which are contract values and
+  // not-to-exceed ceilings, often over several years -- not payments -- so the
+  // word on screen is "recorded", never "spent". Nothing is corrected or
+  // deduplicated: a university contract and the purchase order for the same
+  // deal both count (156 likely pairs, $1.33B, in the Nov 2026 search audit),
+  // and the three HHS Medicaid contracts at $6.65B each may be one program
+  // total recorded three times (Dec 2026 audit, not checked against the PDFs).
+  // So every group names its largest record, and says when that one record is
+  // most of the group's total, which is where a repeated or mistyped figure
+  // shows itself. Vendors are never merged here: "vendor" is the state's own
+  // spelling, and "company" combines only the spellings a person reviewed in
+  // scripts/vendor_groups.json (README, Guard rails).
+  var BY = ["vendor", "company", "agency", "year"];
+  var BY_NOUN = { vendor: ["vendor", "vendors"], company: ["vendor", "vendors"],
+                  agency: ["agency", "agencies"], year: ["year", "years"] };
+  var BY_HEAD = { vendor: "Vendor (as the state spells it)", company: "Vendor or reviewed company",
+                  agency: "Agency", year: "Year begun" };
+  // Only so many rows go into the page: 62k vendor rows of HTML is seconds of
+  // layout for a list nobody reads to the end. The download carries them all.
+  var TOTALS_SHOWN = 200;
+  // Year keys: two slots for the rows no year can be given to, then 1900-2100,
+  // the range implausibleYear() accepts.
+  var YEAR_NONE = 0, YEAR_ODD = 1, YEAR_FROM = 1900, YEAR_SLOTS = 2 + 201;
+
+  function byMode() { return $("by").value; }
+
+  // Each row's group as a small integer, so the sums are typed arrays and a
+  // keystroke over 779k rows stays a single pass.
+  function groupKeys(by) {
+    var nv = vendors.length;
+    if (by === "vendor") return { size: nv, key: function (j) { return vendorIdx[j]; } };
+    if (by === "company") {
+      return { size: nv + groupNames.length, key: function (j) {
+        var v = vendorIdx[j], g = vgroup ? vgroup[v] : -1;
+        return g >= 0 ? nv + g : v;
+      } };
+    }
+    if (by === "agency") return { size: meta.entities.length, key: function (j) { return entityCol[j]; } };
+    return { size: YEAR_SLOTS, key: function (j) {
+      var b = begin[j];
+      if (!b) return YEAR_NONE;
+      if (implausibleYear(b, false)) return YEAR_ODD;
+      return 2 + Math.floor(b / 10000) - YEAR_FROM;
+    } };
+  }
+
+  // Groups by total, largest first; years newest first, with the rows that
+  // have no plausible year last. Ties go to the lower key, so the order is the
+  // same on every load.
+  function groupTotals(ids, by) {
+    var g = groupKeys(by), sum = new Float64Array(g.size), cnt = new Int32Array(g.size);
+    var top = new Int32Array(g.size).fill(-1), grand = 0, i, k;
+    for (i = 0; i < ids.length; i++) {
+      var j = ids[i];
+      k = g.key(j);
+      sum[k] += amount[j];
+      cnt[k]++;
+      if (top[k] < 0 || amount[j] > amount[top[k]]) top[k] = j;
+      grand += amount[j];
+    }
+    var out = [];
+    for (k = 0; k < g.size; k++) {
+      if (cnt[k]) out.push({ key: k, records: cnt[k], total: sum[k], top: top[k] });
+    }
+    out.sort(by === "year"
+      ? function (a, b) { return b.key - a.key; }
+      : function (a, b) { return b.total - a.total || a.key - b.key; });
+    return { by: by, groups: out, grand: grand, records: ids.length };
+  }
+
+  // What a group is called: on the page (text, sub) and in the export (raw,
+  // the state's exact string, and note).
+  function groupLabel(by, key) {
+    var nv = vendors.length, g, n;
+    if (by === "vendor" || (by === "company" && key < nv)) {
+      g = vgroup ? vgroup[key] : -1;
+      return { text: vname[key], raw: vendors[key],
+               sub: by === "vendor" && g >= 0 ? "one of " + spellingsIn(g) + " spellings of " +
+                    groupNames[g] + ", reviewed by hand" : "",
+               note: by === "vendor" && g >= 0 ? groupNames[g] : "" };
+    }
+    if (by === "company") {
+      n = spellingsIn(key - nv);
+      return { text: groupNames[key - nv], raw: groupNames[key - nv],
+               sub: n + " spellings, combined by hand review", note: String(n) };
+    }
+    if (by === "agency") return { text: meta.entities[key], raw: meta.entities[key], sub: "", note: "" };
+    if (key === YEAR_NONE) return { text: "No begin date recorded", raw: "none", sub: "", note: "" };
+    if (key === YEAR_ODD) {
+      return { text: "Implausible year as published", raw: "implausible",
+               sub: "before 1900 or after 2100, such as 2223", note: "" };
+    }
+    var y = key - 2 + YEAR_FROM;
+    return { text: String(y), raw: y, sub: "", note: "" };
+  }
+
+  // When one record is a quarter or more of a group's total. The same test as
+  // the status bar's dominantNote(), group by group.
+  function dominantShare(grp) {
+    if (grp.records < 2 || !(grp.total > 0)) return 0;
+    var share = amount[grp.top] / grp.total;
+    return share >= DOMINANT_SHARE ? share : 0;
+  }
+
+  var fmtPct = new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 1 });
+
+  function totalsCaveat(by) {
+    var base = "These are the amounts the state recorded: contract values and not-to-exceed ceilings, " +
+      "often for several years, <b>not money paid</b>. Nothing is corrected or deduplicated. A university " +
+      "contract and the purchase order for the same deal both count, and a very large record can be one " +
+      "program's total recorded more than once, so check the largest record before quoting a total. ";
+    if (by === "vendor") {
+      return base + "Vendors are listed as the state spelled them, so one firm can appear under several " +
+        "names; nothing is merged.";
+    }
+    if (by === "company") {
+      return base + "Spellings are combined only for the " + groupNames.length + " compan" +
+        (groupNames.length === 1 ? "y" : "ies") + " reviewed by hand; every other vendor is listed as the " +
+        "state spelled it.";
+    }
+    if (by === "agency") {
+      return base + "The state's database leaves out some agencies' aid to individuals, so an agency's " +
+        "total is not its budget.";
+    }
+    return base + "Each record's whole amount is counted in the year it begins, however long it runs. The " +
+      "database only holds documents active on or after 1 January 2014, so earlier years are sparse.";
+  }
+
+  var lastTotals = null;
+
+  function renderTotals() {
+    var by = byMode(), box = $("totals");
+    if (!by) return;
+    var t = lastTotals = groupTotals(view, by), noun = BY_NOUN[by];
+    if (!t.records) {
+      box.innerHTML = '<div class="empty">No records match those filters.</div>';
+      return;
+    }
+    var max = 0;
+    t.groups.forEach(function (grp) { if (grp.total > max) max = grp.total; });
+    var shown = t.groups.slice(0, TOTALS_SHOWN);
+    var html = '<div class="tot-head"><p class="tot-what"><span><b>' + fmtTotal.format(t.grand) +
+      "</b> in recorded amounts across <b>" + t.records.toLocaleString() + "</b> record" +
+      (t.records === 1 ? "" : "s") + ", added up by " + noun[0] + ": <b>" +
+      t.groups.length.toLocaleString() + "</b> " + noun[t.groups.length === 1 ? 0 : 1] + ".</span>" +
+      '<button type="button" id="totals-csv" class="btn-primary">Download these totals (CSV)</button></p>' +
+      '<p class="tot-note">' + totalsCaveat(by) + "</p>" +
+      "</div><table><thead><tr>" +
+      '<th scope="col">' + esc(BY_HEAD[by]) + "</th>" +
+      '<th scope="col" class="amt">Total recorded</th>' +
+      '<th scope="col" class="barcell">Share of total shown</th>' +
+      '<th scope="col" class="amt">Records</th>' +
+      '<th scope="col">Largest record</th>' +
+      "</tr></thead><tbody>";
+    shown.forEach(function (grp) {
+      var lab = groupLabel(by, grp.key), share = t.grand > 0 ? grp.total / t.grand : NaN;
+      var width = max > 0 && grp.total > 0 ? Math.max(0.2, grp.total / max * 100) : 0;
+      var dom = dominantShare(grp), top = grp.top;
+      // Agency only: a year would have to bring the begin-year boxes, and they
+      // let the three rows with no begin date through, so the count that came
+      // back would not be the count on this line.
+      var name = by === "agency"
+        ? '<button type="button" data-agency="' + grp.key + '" title="Show these records">' + esc(lab.text) + "</button>"
+        : esc(lab.text);
+      // "0%" beside a bar reads as nothing at all; a sliver is not nothing.
+      var shareText = isNaN(share) ? "" : share > 0 && share < 0.001 ? "<0.1%" : fmtPct.format(share);
+      html += "<tr>" +
+        '<td class="g">' + name + (lab.sub ? '<span class="sub">' + esc(lab.sub) + "</span>" : "") + "</td>" +
+        '<td class="amt tot">' + fmtTotal.format(grp.total) + '<span class="lbl"> recorded</span></td>' +
+        '<td class="barcell" title="' + esc(lab.text + ": " + fmtTotal.format(grp.total) +
+          (shareText ? ", " + shareText + " of the total shown" : "")) + '">' +
+          '<div><span class="track"><i class="' + (width ? "" : "zero") + '" style="width:' + width.toFixed(2) +
+          '%"></i></span><span class="share">' + esc(shareText) + "</span></div></td>" +
+        '<td class="amt rec">' + grp.records.toLocaleString() + '<span class="lbl"> record' +
+          (grp.records === 1 ? "" : "s") + "</span></td>" +
+        '<td class="big"><span class="lbl">Largest: </span><a href="' + esc(permalink(top)) + '" target="_blank" rel="noopener" title="' +
+          esc(vname[vendorIdx[top]] + ", " + meta.entities[entityCol[top]]) + '">' + esc(docStr(top)) + "</a> " +
+          fmtTotal.format(amount[top]) +
+          (dom ? '<br><span class="oddnote">' + fmtPct.format(dom) + " of this total is this one record</span>" : "") +
+        "</td></tr>";
+    });
+    html += "</tbody></table>";
+    if (t.groups.length > shown.length) {
+      html += '<p class="tot-more">The ' + shown.length + " largest of " + t.groups.length.toLocaleString() +
+        " " + noun[1] + ". The download has every one.</p>";
+    }
+    box.innerHTML = html;
+  }
+
+  // One line per group, every group, with the state's exact strings. The
+  // address of the records that were added up rides along, so a file read a
+  // month later still says what it is a total of.
+  function totalsCsvParts(t) {
+    var by = t.by, stamp = asOf(), shownAt = PAGE + "?" + queryFor(currentState());
+    var head = [BY_HEAD[by]];
+    if (by === "vendor") head.push("Reviewed Company");
+    if (by === "company") head.push("Spellings Combined");
+    head = head.concat(["Records", "Total Recorded Amount", "Share of Total Shown",
+                        "Largest Record", "Largest Record Amount", "Largest Record Share of Group",
+                        "Largest Record Link (this site)", "Records Added Up (this site)", "Data As Of"]);
+    var parts = [head.map(csvCell).join(",")], buf = [];
+    t.groups.forEach(function (grp) {
+      var lab = groupLabel(by, grp.key), top = grp.top;
+      var row = [lab.raw];
+      if (by === "vendor" || by === "company") row.push(lab.note);
+      row = row.concat([grp.records, Math.round(grp.total * 100) / 100,
+        t.grand > 0 ? Math.round(grp.total / t.grand * 1e6) / 1e6 : "",
+        docStr(top), amount[top],
+        grp.total > 0 ? Math.round(amount[top] / grp.total * 1e6) / 1e6 : "",
+        permalink(top), shownAt, stamp]);
+      buf.push("\n" + row.map(csvCell).join(","));
+      if (buf.length === 5000) { parts.push(buf.join("")); buf = []; }
+    });
+    parts.push(buf.join(""));
+    return parts;
+  }
+
+  function totalsCsvName(t) {
+    var day = String(asOf()).slice(0, 10) || "undated";
+    return "nebraska-contracts-totals_" + day + "_build-" + (meta.buildId || "unknown") + "_by-" + t.by +
+      "_" + t.records + "-records.csv";
+  }
+
+  // Records or totals, whichever the select says. The detail panel belongs to
+  // a row of the table, so it shuts when the table goes.
+  function setView() {
+    var by = byMode();
+    if (by && !$("detail").hidden) closeDetail();
+    $("totals").hidden = !by;
+    scroller.hidden = !!by;
+    fitScroller();
+  }
+
+  function armTotals() {
+    $("view-by").hidden = false;
+    if (!groupNames.length) {
+      var opt = $("by").querySelector('option[value="company"]');
+      if (opt) opt.remove();
+    }
+    $("by").addEventListener("change", function () { setView(); apply(); });
+    $("totals").addEventListener("click", function (ev) {
+      var t = ev.target;
+      if (t.id === "totals-csv" && lastTotals) {
+        download(totalsCsvParts(lastTotals), totalsCsvName(lastTotals));
+        return;
+      }
+      var b = t.closest && t.closest("button[data-agency]");
+      if (!b) return;
+      $("entity").value = b.dataset.agency;
+      syncEntityInput();
+      $("by").value = "";
+      setView();
+      apply();
+      tbody.focus({ preventScroll: true });
+    });
   }
 
   // Only the visible slice is in the DOM; spacer rows hold the scrollbar height.
@@ -1830,6 +2323,9 @@
         '<td class="st"><span class="pill ' + (statusCol[id] === 0 ? "active" : "expired") + '">' +
           esc(meta.statuses[statusCol[id]]) + "</span></td>" +
         '<td class="ag">' + esc(meta.entities[entityCol[id]]) + "</td>" +
+        '<td class="seen"' + (firstSeen && firstSeen[id] & FIRST_ENDED
+          ? ' title="First found already ended: the state listed it as Expired when this site first saw it"' : "") +
+          ">" + seenCell(id) + "</td>" +
         "</tr>";
     }
 
@@ -2544,6 +3040,32 @@
         : "");
   }
 
+  // When this site first saw the record and what the log shows the state changing,
+  // values verbatim. Nothing at all on a build without the two files, and no first-seen
+  // sentence for a record listed before the nightly began: the page cannot say when.
+  var FIELD_NAMES = ["Amount", "Vendor", "Begin date", "End date"];
+  function longDay(day) {
+    return new Date(day * 86400000).toLocaleDateString(undefined, {
+      timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
+  }
+  function historyLine(id) {
+    if (!firstSeen) return "";
+    var v = firstSeen[id], ks = changesOf[id] || [], parts = [];
+    if (v) {
+      parts.push('<span class="new">First seen ' + esc(longDay(v & DAY_MASK)) + "</span>" +
+        (v & FIRST_ENDED ? ", already listed as ended" : "") +
+        " by this site's nightly scrape");
+    }
+    if (!parts.length && !ks.length) return "";
+    var c = changeLog, list = ks.map(function (k) {
+      return "<li>" + esc(FIELD_NAMES[c.field[k]] + ": " + (c.from[k] || "(blank)") + " to " +
+        (c.to[k] || "(blank)") + ", seen " + longDay(isoDay(c.seen[k]))) + "</li>";
+    }).join("");
+    return '<div class="history">' + parts.join("") +
+      (ks.length ? (parts.length ? ". " : "") + "Changes the nightly scrape recorded:" +
+        "<ul>" + list + "</ul>" : "") + "</div>";
+  }
+
   function showDetail(id) {
     picked = id;
     var el = $("detail"), t = typeCol[id];
@@ -2557,6 +3079,7 @@
       esc(vname[vendorIdx[id]]) + " · " + esc(meta.entities[entityCol[id]]) +
       " · " + esc(shortType(meta.typeGroups[t])) + "</div>" +
       factsLine(id) +
+      historyLine(id) +
       companyLine(id) +
       (hasDocuments(id)
         ? '<div class="docs" id="detail-docs">' + docCount[id] +
@@ -3149,7 +3672,7 @@
   function csvHead(linkKind) {
     return ["Document Number", "Type", "Type Code", "Vendor", "Amount",
             "Begin Date", "End Date", "Status", "Agency", "Documents",
-            LINK_HEAD[linkKind], "Data As Of"];
+            LINK_HEAD[linkKind], "Data As Of", "First Seen"];
   }
 
   // When the data was collected, as the state's timestamps say: the scrape
@@ -3195,7 +3718,7 @@
       buf.push("\n" + [docStr(id), meta.typeGroups[t], meta.types[t], vendors[vendorIdx[id]],
                        amount[id], fmtDate(begin[id]), fmtDate(end[id]),
                        meta.statuses[statusCol[id]], meta.entities[entityCol[id]],
-                       docCountCell(id), link(id), stamp].map(csvCell).join(","));
+                       docCountCell(id), link(id), stamp, seenCell(id)].map(csvCell).join(","));
       if (buf.length === 5000) { parts.push(buf.join("")); buf = []; }
     }
     parts.push(buf.join(""));
@@ -3339,7 +3862,8 @@
     // date as recorded.
     { td: 5, col: 6, name: "Ends", openEnded: true },
     { td: 6, col: 7, name: "Status" },
-    { td: 7, col: 8, name: "Agency" }
+    { td: 7, col: 8, name: "Agency" },
+    { td: 8, col: 12, name: "First seen" }
   ];
 
   // A cell's text without its annotations: anything marked data-extra, such
@@ -3602,7 +4126,7 @@
   // openPermalink() reads them first, and this never writes them.
 
   // Column name per sort key, so a link says sort=amount rather than sort=2.
-  var SORT_NAMES = ["doc", "vendor", "amount", "begins", "ends", "status", "agency", "type"];
+  var SORT_NAMES = ["doc", "vendor", "amount", "begins", "ends", "status", "agency", "type", "seen"];
   var DEFAULT_SORT = 2, DEFAULT_DIR = -1;
 
   // The controls as one plain object. Names rather than indices; "" for unset.
@@ -3623,7 +4147,8 @@
       desc: dv === "1" ? "has" : dv === "0" ? "none" : "",
       baddates: $("baddates").checked,
       sort: sortKey,
-      dir: sortDir
+      dir: sortDir,
+      by: byMode()
     };
   }
 
@@ -3644,6 +4169,7 @@
     if (s.max) p.set("max", s.max);
     if (s.desc) p.set("desc", s.desc);
     if (s.baddates) p.set("baddates", "1");
+    if (s.by) p.set("by", s.by);
     if (s.sort !== DEFAULT_SORT || s.dir !== DEFAULT_DIR) {
       p.set("sort", SORT_NAMES[s.sort]);
       p.set("dir", s.dir > 0 ? "asc" : "desc");
@@ -3664,7 +4190,7 @@
               when: "",
               min: params.get("min") || "", max: params.get("max") || "",
               desc: "", baddates: params.get("baddates") === "1",
-              sort: DEFAULT_SORT, dir: DEFAULT_DIR };
+              sort: DEFAULT_SORT, dir: DEFAULT_DIR, by: "" };
     var ignored = [];
     // Not `ok`: that is the module-level response checker. Not `dir` below
     // either: that is the payload directory. no-shadow caught both.
@@ -3692,7 +4218,12 @@
     var desc = params.get("desc");
     take("desc", desc, desc === "has" || desc === "none");
     var when = params.get("when");
-    take("when", when, WHEN.indexOf(when) >= 0);
+    take("when", when, WHEN.indexOf(when) >= 0 ||
+                       (firstSeen !== null && seenPlan(when, latestNight()) !== null));
+    // "company" only where this build has reviewed groups to combine; a link
+    // asking for it elsewhere is said rather than shown as plain vendors.
+    var by = params.get("by");
+    take("by", by, BY.indexOf(by) >= 0 && (by !== "company" || groupNames.length > 0));
     if (s.inai && !aiSearchable()) {
       s.inai = false;
       ignored.push("AI summary search (this build has no index of them)");
@@ -3724,6 +4255,7 @@
     syncEntityInput();
     $("y0").value = s.from;
     $("y1").value = s.through;
+    seenOption(s.when || "");
     $("when").value = s.when || "";
     $("min").value = s.min;
     $("max").value = s.max;
@@ -3734,6 +4266,8 @@
     sortKey = s.sort;
     sortDir = s.dir;
     showSortIndicator();
+    $("by").value = s.by || "";
+    setView();
   }
 
   function writeState() {
@@ -3806,6 +4340,7 @@
     showUpdated();
     showGaps();
     showSortIndicator();
+    armTotals();
 
     ["q", "y0", "y1", "min", "max"].forEach(function (id) {
       $(id).addEventListener("input", debounced);
@@ -3813,7 +4348,9 @@
     ["type", "status", "entity", "baddates", "desc", "when"].forEach(function (id) {
       $(id).addEventListener("change", apply);
     });
-    $("when").title = "Counted from " + fmtDate(dataDay()) + ", the day this data is from";
+    $("when").title = "The state's dates are counted from " + fmtDate(dataDay()) +
+      ", the day this data is from" + (firstSeen && meta.changes.latest
+        ? "; new and changed from " + fmtDate(dayYmd(latestNight())) + ", the newest nightly scrape" : "");
     $("indesc").addEventListener("change", function () { setSearchDesc($("indesc").checked); });
     $("inai-field").hidden = !aiSearchable();
     $("inai").addEventListener("change", function () { setSearchText(true, $("inai").checked); });
@@ -3834,6 +4371,9 @@
       sortKey = DEFAULT_SORT;
       sortDir = DEFAULT_DIR;
       showSortIndicator();
+      // Not the Show select: it is what the reader is looking at, not a
+      // filter on it, and Reset from the totals should show the totals of
+      // everything rather than throw the reader back to the records.
       apply();
       scroller.scrollTop = 0;
     });
@@ -3943,6 +4483,9 @@
       termForms: termForms,
       markRanges: markRanges,
       whenRange: whenRange,
+      seenPlan: seenPlan,
+      isoDay: isoDay,
+      dayYmd: dayYmd,
       addDays: addDays,
       isOpenEnded: isOpenEnded,
       endShown: endShown,
@@ -3950,7 +4493,9 @@
       oddityText: oddityText,
       displayName: displayName,
       listedPositions: listedPositions,
-      documentName: documentName
+      documentName: documentName,
+      groupTotals: groupTotals,
+      totalsCsvParts: totalsCsvParts
     };
   }
 

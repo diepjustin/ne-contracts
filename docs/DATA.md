@@ -51,12 +51,26 @@ The scraper reproduces the state's records faithfully, including their errors.
   renewals. Treat the top of the amount column as ceilings, not money spent. The status
   bar's total is the sum of the recorded amounts for the rows shown, and inherits every
   caveat in this list.
+- **The Show menu's totals** (by vendor, by hand-reviewed company, by agency, by the
+  year a record begins; added Dec 2026) add up the same rows as the status bar, with the
+  same caveats, and correct nothing. A university contract and the purchase order for
+  the same deal both count (156 likely pairs, $1.33 B, in the 9 Nov 2026 search audit), and
+  the three $6.65 B Medicaid contracts may be one program total recorded three times
+  (inferred, not checked against the documents). Each line names its largest record, and
+  says so when that record is a quarter or more of the line, which is how such a figure
+  shows itself: on the 22 Dec 2026 data, one $6.65 B record is 94% of UnitedHealthcare of
+  the Midlands' $7.04 B. A by-year line counts a record's whole amount in the year it
+  begins. "By vendor" is the state's spelling; "by company" combines only the spellings in
+  `scripts/vendor_groups.json`. The download (`nebraska-contracts-totals_...csv`) carries
+  every line, the vendor as the state spelled it, and the address of the rows added up.
 - **One edit by the state can move every total.** Until 8 Nov 2026 the largest record
   was `95601`, HHS / "CREIGHTON UNIVERSITY - ALL PAYMENTS", at $38,025,000,000. That
   night the state changed it to $195,000, and the sum of every record here fell from
   about $109 B to $71.0 B. A total quoted from this page is the total on the day it was
-  read; `data/changes.jsonl` records each such change, and the page does not yet show
-  them.
+  read; `data/changes.jsonl` records each such change, and since Dec 2026 the page shows
+  them: the row's panel lists every change logged to it, the *When* box finds amounts
+  changed in the last 7 or 30 days, and `feed.xml` carries one entry a night (see
+  [New and changed records](#new-and-changed-records)).
 - **Vendor names are fragmented, and the site only partly repairs it.** The state
   records one firm many ways: 26 spellings of Hausmann Construction total $1.40 B where
   the largest single spelling shows $903 M. About 9,000 vendor strings sit in a cluster
@@ -162,6 +176,54 @@ The scraper reproduces the state's records faithfully, including their errors.
   document it summarizes, which is not always the one the row links to. It can be
   wrong, or say nothing about the document. See
   [Generated and OCR'd content](#generated-and-ocrd-content) before quoting one.
+
+## New and changed records
+
+**First seen** is the date this site's nightly scrape first found a record. It is an
+observation of this site's, not a date the state publishes, and it says the record
+appeared on the state's site at some point after the previous night's scrape. After a
+missed night the window is longer: nothing distinguishes a record posted that day from
+one posted during the gap. The date is the UTC day the scrape ran, about 4 a.m. Central,
+so it is the morning after the evening the state's data is from.
+
+It comes from `data/documents.jsonl`: the nightly writes a record's entry the night it
+appends the row, so the earliest `seen` per record is the night it was first listed
+(`scripts/change_log.py`). Two things get **no date**, and the column is blank:
+
+- Everything read on or before 11 Sep 2026, the nightly's first night in this
+  repository. The 9–11 Aug full scrape, the 28–30 Aug document backfill and that first
+  night all read records that were already there; their dates say when this site got
+  round to a record, not when it appeared.
+- A record never read for its documents.
+
+Together those are 743,234 of the 779,285 rows a build of the `hub-data-2026-12-22`
+release publishes.
+
+A record the expired sweep found is dated but marked **first found already ended**
+(hover the date; the panel says so), and the *New* presets and the feed leave it out:
+it is a record the Active-only nightly missed while it was running, not a new contract.
+5 Nov 2026, the sweep's first night, holds 8,530 of them (measured on the same release). The sweep marks its own
+`documents.jsonl` entries (`"via": "sweep"`) since Dec 2026; for earlier ones the build
+infers the same from the flip ledger, which records every row the sweep appended on the
+night it did. On that build: 24,419 rows dated as new, 11,632 first found already ended.
+
+A record the state renamed (a new vendor spelling, so a new Detail URL) keeps the date
+of its first URL, followed through the vendor changes `changes.jsonl` logs.
+
+**Changes** are `data/changes.jsonl` joined to the published rows, values exactly as the
+state wrote them. The *When* box's "Amount changed" presets count a record whose amount
+the log shows moving in the window. The windows end on the newest night either log
+holds, not on the reader's clock. 5,793 logged changes reach a published row on that
+build; the log begins on 11 Sep 2026, so a record's panel shows nothing
+from before then.
+
+The build writes three files for this, beside the payload: `firstseen.bin` (2 bytes a
+row: days since 1970, the top bit for "first found already ended", 0 for no date),
+`changes.json` (the joined log, in columns) and `feed.xml`, an RSS 2.0 feed with one item
+per night for the last 30 nights: the counts, the ten largest new records and the ten
+largest amount changes, each linking to the record, and the item linking to the page
+filtered to that night (`?when=seen-YYYY-MM-DD`). Pages publishes the feed at the site's
+root. The CSV export carries First Seen as its last column.
 
 ## Descriptions
 

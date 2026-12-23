@@ -1190,13 +1190,11 @@ of the loss the 13 Oct 2026 audit measured. The same code takes `contract` or `s
 the sort it rests on was checked only on purchase-order searches; check those first, and
 measure what is missing, before adding either to the nightly.
 
-**Change tracking records but does not publish.** `--daily` now writes every amendment
-to `data/changes.jsonl` and rewrites the row, so the site shows the current values (see
-"Daily updates"). Nothing on the site reads the history yet: an
-`amended` flag and change count as resident columns, the history itself as deferred
-blocks reusing the `write_desc_blocks` pattern, and a filter beside the existing
-data-quality ones. That wants a few weeks of accumulation before it says anything
-worth showing.
+**Change tracking is published, from Dec 2026** (see
+[New and changed records](docs/DATA.md#new-and-changed-records)): first-seen dates,
+each record's logged changes, "new" and "amount changed" filters and an RSS feed. What is
+not done: a change to a vendor or a date has no filter of its own (the panel lists it),
+and the feed carries amounts only.
 
 **29,663 readable documents have no description and mostly never will.** This closes a
 line of investigation rather than opening one: 83% carry no numbered heading, no summary

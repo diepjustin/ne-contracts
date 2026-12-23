@@ -23,6 +23,11 @@
 //      into the address and comes back out of it with Reset (added in Nov 2026, when
 //      "j.e. dunn" and "je dunn" found two different sets of records), and the list of
 //      agencies opens inside the screen on both viewports.
+//   6. "Totals by agency" adds up to the status bar's total, one line per agency; clicking
+//      an agency shows exactly that line's records and amount; the download has every
+//      line; and axe finds nothing in the totals view on either viewport (added in Dec
+//      2026 with the totals, which readers quote, so a sum that disagrees with the
+//      records it came from must not deploy).
 //
 // Each failure is a ::error line, and any of them exits 1. Needs playwright and
 // axe-core: pages.yml and ci.yml install pinned versions outside the checkout for the
@@ -285,6 +290,67 @@ async function checkSearch(page) {
   }
 }
 
+// The page's own totals against the page's own records: the same rows, added two ways.
+async function checkTotals(browser, base, name) {
+  const { context, page, errors, external } = await open(browser, base, VIEWPORTS[name], "?by=agency", true);
+  const ready = await page.waitForFunction(() => document.querySelector("#totals table"),
+    null, { timeout: LOAD_MS }).then(() => true, () => false);
+  if (!ready) {
+    fail(`${name}: totals`, "?by=agency never drew its table " + errors.join("\n"));
+    await context.close();
+    return;
+  }
+  const money = (t) => Number(String(t).replace(/[^0-9.-]/g, ""));
+  const got = await page.evaluate(() => {
+    const count = document.getElementById("count").textContent;
+    const lines = [...document.querySelectorAll("#totals tbody tr")].map((tr) => ({
+      agency: tr.cells[0].textContent, total: tr.cells[1].textContent, records: tr.cells[3].textContent }));
+    return { count, lines, tableHidden: document.getElementById("scroller").hidden };
+  });
+  const records = got.lines.reduce((n, l) => n + money(l.records), 0);
+  const total = got.lines.reduce((n, l) => n + money(l.total), 0);
+  const shownRecords = money(got.count.split(" of ")[0]);
+  const shownTotal = money((got.count.split(" · ")[1] || "").split(" in ")[0]);
+  console.log(`${name}: totals by agency: ${got.lines.length} lines, ${records} records, $${total} ` +
+    `(status bar: ${shownRecords} records, $${shownTotal})`);
+  if (!got.tableHidden) fail(`${name}: totals`, "the records table is still shown under the totals");
+  if (records !== shownRecords) fail(`${name}: totals`, `the lines add up to ${records} records, the status bar says ${shownRecords}`);
+  // Each line is rounded to the dollar, so the sum of the lines may be off by under $1 a line.
+  if (Math.abs(total - shownTotal) > got.lines.length) {
+    fail(`${name}: totals`, `the lines add up to $${total}, the status bar says $${shownTotal}`);
+  }
+  await page.addScriptTag({ content: AXE });
+  const found = await page.evaluate(() => window.axe.run(document, {
+    runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] },
+  }));
+  for (const v of found.violations) {
+    fail(`${name}: totals: axe ${v.id}`, `${v.help} (${v.nodes.length} element(s)), e.g. ` +
+      v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join("; "));
+  }
+  console.log(`${name}: totals: axe: ${found.violations.length} violation(s)`);
+  if (name === "desktop" && got.lines.length > 1) {
+    const [download] = await Promise.all([page.waitForEvent("download", { timeout: 30000 }), page.click("#totals-csv")]);
+    const text = fs.readFileSync(await download.path(), "utf8");
+    const lines = text.split("\n").length - 1;
+    console.log(`${name}: totals download ${download.suggestedFilename()}: ${lines} line(s)`);
+    if (lines !== got.lines.length) fail("totals download", `${lines} line(s) for ${got.lines.length} agencies on the page`);
+    const second = got.lines[1];
+    await page.click("#totals tbody tr:nth-child(2) button[data-agency]");
+    await page.waitForFunction(() => !document.getElementById("scroller").hidden, null, { timeout: 5000 }).catch(() => {});
+    const after = await page.$eval("#count", (e) => e.textContent);
+    const n = money(after.split(" of ")[0]), amt = money((after.split(" · ")[1] || "").split(" in ")[0]);
+    console.log(`${name}: totals: ${second.agency} shows ${n} records, $${amt}`);
+    if (n !== money(second.records) || amt !== money(second.total)) {
+      fail("totals drill-down", `${second.agency} says ${second.records} records, ${second.total}; ` +
+        `clicking it shows ${n} records, $${amt}`);
+    }
+    if (new URL(page.url()).searchParams.has("by")) fail("totals drill-down", "the address still says by=");
+  }
+  for (const e of errors) fail(`${name}: totals: page error`, e);
+  for (const u of new Set(external)) fail(`${name}: totals: request off this server`, u);
+  await context.close();
+}
+
 async function checkPage(browser, base, name) {
   const { context, page, errors, external } = await open(browser, base, VIEWPORTS[name], undefined, true);
   const loaded = await page.waitForFunction(() => !document.getElementById("scroller").hidden,
@@ -459,6 +525,7 @@ async function checkPage(browser, base, name) {
   try {
     if (await checkSelftest(browser, base)) {
       for (const name of Object.keys(VIEWPORTS)) await checkPage(browser, base, name);
+      for (const name of Object.keys(VIEWPORTS)) await checkTotals(browser, base, name);
     }
   } catch (e) {
     fail("the check itself failed", e && e.stack || e);

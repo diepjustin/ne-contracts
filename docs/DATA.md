@@ -51,6 +51,18 @@ The scraper reproduces the state's records faithfully, including their errors.
   renewals. Treat the top of the amount column as ceilings, not money spent. The status
   bar's total is the sum of the recorded amounts for the rows shown, and inherits every
   caveat in this list.
+- **The Show menu's totals** (by vendor, by hand-reviewed company, by agency, by the
+  year a record begins; added Dec 2026) add up the same rows as the status bar, with the
+  same caveats, and correct nothing. A university contract and the purchase order for
+  the same deal both count (156 likely pairs, $1.33 B, in the 9 Nov 2026 search audit), and
+  the three $6.65 B Medicaid contracts may be one program total recorded three times
+  (inferred, not checked against the documents). Each line names its largest record, and
+  says so when that record is a quarter or more of the line, which is how such a figure
+  shows itself: on the 22 Dec 2026 data, one $6.65 B record is 94% of UnitedHealthcare of
+  the Midlands' $7.04 B. A by-year line counts a record's whole amount in the year it
+  begins. "By vendor" is the state's spelling; "by company" combines only the spellings in
+  `scripts/vendor_groups.json`. The download (`nebraska-contracts-totals_...csv`) carries
+  every line, the vendor as the state spelled it, and the address of the rows added up.
 - **One edit by the state can move every total.** Until 8 Nov 2026 the largest record
   was `95601`, HHS / "CREIGHTON UNIVERSITY - ALL PAYMENTS", at $38,025,000,000. That
   night the state changed it to $195,000, and the sum of every record here fell from

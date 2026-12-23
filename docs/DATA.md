@@ -157,7 +157,8 @@ The scraper reproduces the state's records faithfully, including their errors.
 - **Some rows show an AI-generated summary, and it is not the state's words.** For
   scanned documents the site can show a one-sentence summary that a local language model
   wrote from OCR text. It sits in its own box under the label "AI-GENERATED SUMMARY",
-  says it is not verified, is not searchable and is not in the CSV export. It names the
+  says it is not verified and is not in the CSV export. It is searched only when you
+  tick *AI summaries*, and a row found that way alone is marked **AI**. It names the
   document it summarizes, which is not always the one the row links to. It can be
   wrong, or say nothing about the document. See
   [Generated and OCR'd content](#generated-and-ocrd-content) before quoting one.
@@ -353,7 +354,11 @@ Where a summary goes:
   because `--ai-summaries-only` never touches a resident file). The panel says "Summary
   of <file name> (document k of n)" above every summary and marks that document in the
   list; a page meeting a newer `aiFormatVersion` than it knows shows no summaries. A
-  summary is not in the search index and not in the CSV export.
+  summary is not in the description search index and not in the CSV export. Since Dec
+  2026 the summaries have an index of their own, `aiwords.bin` / `aipostings.bin` (same
+  format as `words.bin` / `postings.bin`, `meta.aiWordCount` words), written by
+  `write_ai_files` so `--ai-summaries-only` refreshes it; the page searches it only when
+  the *AI summaries* box is ticked and marks rows found through it alone.
 - The row panel shows it in its own box, labelled "AI-GENERATED SUMMARY", with the note
   *Generated from OCR text and not verified. Meant to help you decide whether to open the
   source document, not to be relied on as fact — read the original before citing anything

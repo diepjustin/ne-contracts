@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-FJ9wOgHmPq5jtGgHjw01HSJtAsfaaNs244lKgMigLUA='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-N8QkrcU93mLgpIPnkXPNqC1PgT/5L6yxgehWczcpmrU='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Nebraska State Contracts &amp; Purchase Orders</title>
 <meta name="description" content="Searchable database of Nebraska state agency and university contracts and purchase orders from the Nebraska State Contracts Database.">
@@ -203,6 +203,10 @@
     padding: 7px 0; white-space: nowrap; cursor: pointer; color: var(--text);
   }
   .check input { width: auto; padding: 0; margin: 0; }
+  /* Two boxes in the height of one input, so the bar keeps its two rows. */
+  .checks { display: flex; flex-direction: column; justify-content: center; min-height: 38px; gap: 2px; }
+  .checks .check { padding: 1px 0; }
+  .checks .check[hidden] { display: none; }
   .check.busy { color: var(--muted); cursor: progress; }
   .num { width: 108px; }
   .yr  { width: 78px; }
@@ -252,6 +256,13 @@
   #detail .descfrom {
     margin-bottom: 4px; font-size: 12px; color: var(--muted);
     white-space: normal;
+  }
+  /* A row the search found only through an AI summary. The AI panel's own
+     colour, so the mark and the summary it points at read as one thing. */
+  .aimatch {
+    display: inline-block; margin-left: 5px; padding: 0 4px; border-radius: 4px;
+    font: 700 10.5px/1.45 var(--mono); color: var(--ai-accent); background: var(--ai-accent-soft);
+    border: 1px solid var(--ai-accent); vertical-align: 1px; cursor: help;
   }
   /* A different kind of text than .words, and it must never be mistaken for
      it: this is a local model's guess, not the state's own words, so it gets
@@ -479,6 +490,15 @@
             out records with no date to count.
           </p>
           <p>
+            Tick <i>descriptions</i> to search the state's own words as well, and <i>AI summaries</i>
+            to search those too. Vendor and topic words then work together: <i>kiewit bridge</i>
+            finds Kiewit's records that mention a bridge. A word finds the words it starts, and a
+            plural finds its singular, so <i>tasers</i> also finds <i>taser</i>. A record found only
+            through its AI summary is marked <span class="aimatch" aria-hidden="true">AI</span>:
+            the summary is a computer model's reading of the document, not the state's words, and
+            can be wrong, so check the document before relying on it.
+          </p>
+          <p>
             Document numbers link to the original PDF on the state's servers at
             statecontracts.nebraska.gov. Some records publish several documents — amendments,
             renewals, the signed contract — and clicking the row lists all of them. Those files
@@ -518,7 +538,14 @@
     </div>
     <div class="field">
       <label for="indesc">Also search</label>
-      <label class="check"><input type="checkbox" id="indesc"> descriptions</label>
+      <!-- Stacked, not side by side: a field of its own beside this one pushed the
+           Export buttons to a third row at 1366px, 76px taken from the table. -->
+      <div class="checks">
+        <label class="check"><input type="checkbox" id="indesc"> descriptions</label>
+        <!-- Shown only on a build that carries the AI-summary index. Its own box,
+             not part of "descriptions": a reader decides to search a model's words. -->
+        <label class="check" id="inai-field" hidden title="AI-generated summaries: a local model's reading of the document, which can be wrong. Rows found only through one are marked AI."><input type="checkbox" id="inai"> AI summaries</label>
+      </div>
     </div>
   </div>
   <div class="control-group">
@@ -756,6 +783,13 @@
   // opening on the handful of typo dates in the state's own records (e.g. year 2223).
   var sortKey = 2, sortDir = -1, term = "", searchDesc = false;
   var vplan = null;              // vendorPlan() of the search box, null when it is empty
+  var tplanShown = null;         // textPlan() the table was last filtered by, for the highlight
+  var aiOnly = null;             // rows found only through an AI summary, null when not searched
+  var searchAi = false;          // the "AI summaries" box, once its index has loaded
+  // Said wherever a row was found by an AI summary alone: the table's mark and the count.
+  var AI_MATCH_TITLE = "Found only in an AI-generated summary, not in the state's own words. " +
+    "Summaries are a local model's reading of the document and can be wrong: click the row " +
+    "and check the document before relying on it.";
 
   var $ = function (id) { return document.getElementById(id); };
   var scroller = $("scroller"), tbody = $("rows");
@@ -1551,7 +1585,7 @@
 
     // Vendors are deduped, so match the 59.9k vendor names once rather than
     // the 738k rows — then membership is a cheap integer lookup per row.
-    var vhit = null, dq = null, dhit = null;
+    var vhit = null, dq = null, tplan = null;
     if (q) {
       vhit = new Uint8Array(vendors.length);
       for (i = 0; i < vlow.length; i++) if (vendorRanges(vlow[i], vplan)) vhit[i] = 1;
@@ -1565,9 +1599,13 @@
       }
       dq = docQuery(q);
       // Widens the query rather than replacing it: a row matches on vendor,
-      // document number, OR description.
-      if (searchDesc && words) dhit = descMatches(q);
+      // document number, OR its text -- the description and, where ticked,
+      // the AI summary, each word in either or in the vendor's name.
+      tplan = textPlan(q, searchDesc && descIndex.words ? descIndex : null,
+                       searchAi && aiIndex.words ? aiIndex : null);
     }
+    var aiHits = 0, hit;
+    aiOnly = tplan && tplan.ai.some(Boolean) ? new Set() : null;
 
     // Same trick for the type filter: many codes share one category, so decide
     // per code up front and the per-row test is an array load, not a compare.
@@ -1610,8 +1648,11 @@
       if (wcol && (wcol[j] < w0 || wcol[j] > w1)) continue;
       if (hasMn && amount[j] < mn) continue;
       if (hasMx && amount[j] > mx) continue;
-      if (q && !vhit[vendorIdx[j]] && !(dq && docHas(j, dq)) &&
-          !(dhit && dhit.has(j))) continue;
+      if (q && !vhit[vendorIdx[j]] && !(dq && docHas(j, dq))) {
+        hit = tplan ? textHit(tplan, j, vendorIdx[j]) : 0;
+        if (!hit) continue;
+        if (hit === 2) { aiOnly.add(j); aiHits++; }
+      }
       out[count++] = j;
       total += amount[j];
       if (top < 0 || amount[j] > amount[top]) top = j;
@@ -1633,13 +1674,31 @@
     // $("when") too: a "Began or ends" preset (PR #25) is a new list as much as
     // a year range is.
     var key = [q, ti, si, ei, mn, mx, d0, d1, $("when").value, onlyBadDates, descWant,
-               dhit ? 1 : 0, sortKey, sortDir].join("\u0001");
+               searchDesc && descIndex.words ? 1 : 0, searchAi && aiIndex.words ? 1 : 0,
+               sortKey, sortDir].join("\u0001");
     if (key !== lastKey || count !== lastCount) scroller.scrollTop = 0;
     lastKey = key;
     lastCount = count;
+    tplanShown = tplan;
+    emptyHint(q);
     render();
-    summarize(total, odd, top);
+    summarize(total, odd, top, aiHits);
     writeState();
+  }
+
+  // An empty list for a query of several words, with the text boxes not
+  // ticked, is most often a vendor and a topic typed together: say how to
+  // search both, rather than only that nothing matched.
+  function emptyHint(q) {
+    var base = "No records match those filters.";
+    var several = q && q.split(/[^a-z0-9]+/).filter(Boolean).length > 1;
+    var off = [];
+    if (hasDesc && !searchDesc) off.push("descriptions");
+    if (aiSearchable() && !searchAi) off.push("AI summaries");
+    $("empty").textContent = several && off.length
+      ? base + " To find a vendor and a topic together, such as kiewit bridge, tick " +
+        off.join(" and ") + " under Also search."
+      : base;
   }
 
   // Whole dollars: a sum over hundreds of thousands of rows is not a figure
@@ -1671,10 +1730,12 @@
       "</span>";
   }
 
-  function summarize(total, odd, top) {
+  function summarize(total, odd, top, aiHits) {
     $("count").innerHTML =
       "<b>" + view.length.toLocaleString() + "</b> of " + N.toLocaleString() + " records" +
       (view.length ? " · <b>" + fmtTotal.format(total) + "</b> in recorded amounts" : "") +
+      (aiHits ? ' · <span class="oddnote" title="' + esc(AI_MATCH_TITLE) + '">' +
+                aiHits.toLocaleString() + " found only in AI summaries</span>" : "") +
       dominantNote(total, top === undefined ? -1 : top) +
       (odd ? ' · <span class="oddnote" title="Negative amounts, end dates before begin dates or ' +
              'impossible years, as the state published them. Each such row is marked; see ' +
@@ -1751,11 +1812,17 @@
           highlight(docStr(id)) + "</a>" +
           (oddCol[id] ? '<span class="odd-flag" data-extra role="img" aria-label="Source oddity: ' +
             esc(oddityText(oddCol[id], begin[id], end[id])) + '" title="As published by the state: ' +
-            esc(oddityText(oddCol[id], begin[id], end[id])) + '">⚠\uFE0E</span>' : "") + "</td>" +
+            esc(oddityText(oddCol[id], begin[id], end[id])) + '">⚠\uFE0E</span>' : "") +
+          // Beside the document number, like the oddity mark, because the
+          // vendor cell clips a long name and the mark with it.
+          (aiOnly && aiOnly.has(id) ? '<span class="aimatch" data-extra role="img" aria-label="' +
+            esc(AI_MATCH_TITLE) + '" title="' + esc(AI_MATCH_TITLE) + '">AI</span>' : "") + "</td>" +
         '<td class="ty" title="' + esc(meta.types[t]) + '">' +
           esc(shortType(meta.typeGroups[t])) + "</td>" +
         '<td class="vendor">' + markRanges(vname[vendorIdx[id]],
-          vplan ? vendorRanges(vlow[vendorIdx[id]], vplan) : null) + "</td>" +
+          vplan ? vendorRanges(vlow[vendorIdx[id]], vplan) ||
+                  (tplanShown && planRanges(tplanShown, vlow[vendorIdx[id]], vendorIdx[id])) : null) +
+          "</td>" +
         '<td class="amt">' + fmtMoney.format(amount[id]) + "</td>" +
         '<td class="dt begin">' + fmtDate(begin[id]) + "</td>" +
         '<td class="dt end"' + (isOpenEnded(end[id]) ? ' title="' + esc(endTitle(end[id])) + '"' : "") +
@@ -1990,32 +2057,44 @@
   // so it is not part of loading the site. It arrives the first time a reader
   // actually asks to search descriptions, and readers who never do never pay
   // for it. Once here it stays for the session.
-  var indexLoad = null, words = null, postings = null;
-
-  function loadIndex() {
-    if (indexLoad) return indexLoad;
-    var box = $("indesc").parentNode;
-    box.classList.add("busy");
-    indexLoad = Promise.all([
-      fetch(BASE + dir + "words.bin").then(ok).then(function (r) { return r.text(); }),
-      fetch(BASE + dir + "postings.bin").then(ok).then(function (r) { return r.arrayBuffer(); })
-    ]).then(function (got) {
-      words = got[0].split("\n");
-      postings = decodePostings(new Uint8Array(got[1]), words.length);
-      need(meta.wordCount === undefined || words.length === meta.wordCount,
-           "words.bin holds " + words.length + " words, meta says " + meta.wordCount);
-      box.classList.remove("busy");
-    }, function (e) {
-      box.classList.remove("busy");
-      indexLoad = null;   // a failed fetch must not be cached as the answer
-      throw e;
-    });
-    return indexLoad;
+  //
+  // Two of them since Dec 2026, each with its own box and its own files: the
+  // state's words, and the AI summaries. The summaries were kept out of search
+  // until Justin chose to include them; they stay a separate index so that a
+  // row found only through a model's summary can be labelled as such, which
+  // one shared word list could not tell apart.
+  function textIndex(wordsFile, postingsFile, countKey, box) {
+    var ix = { words: null, postings: null, loading: null };
+    ix.load = function () {
+      if (ix.loading) return ix.loading;
+      var label = $(box).parentNode;
+      label.classList.add("busy");
+      ix.loading = Promise.all([
+        fetch(BASE + dir + wordsFile).then(ok).then(function (r) { return r.text(); }),
+        fetch(BASE + dir + postingsFile).then(ok).then(function (r) { return r.arrayBuffer(); })
+      ]).then(function (got) {
+        var list = got[0].split("\n");
+        ix.postings = decodePostings(new Uint8Array(got[1]), list.length, postingsFile);
+        need(meta[countKey] === undefined || list.length === meta[countKey],
+             wordsFile + " holds " + list.length + " words, meta says " + meta[countKey]);
+        // Only now: apply() takes a non-null list to mean the index is usable.
+        ix.words = list;
+        label.classList.remove("busy");
+      }, function (e) {
+        label.classList.remove("busy");
+        ix.loading = null;   // a failed fetch must not be cached as the answer
+        throw e;
+      });
+      return ix.loading;
+    };
+    return ix;
   }
+  var descIndex = textIndex("words.bin", "postings.bin", "wordCount", "indesc");
+  var aiIndex = textIndex("aiwords.bin", "aipostings.bin", "aiWordCount", "inai");
 
   // One pass, start to finish: for each word in order, a count then that many
   // varint deltas. Row ids are rebuilt by running the deltas back up.
-  function decodePostings(bytes, count) {
+  function decodePostings(bytes, count, name) {
     var at = 0;
     function take() {
       var value = 0, shift = 0, byte;
@@ -2035,46 +2114,131 @@
       }
       out[w] = rows;
     }
-    need(at === bytes.length, "postings.bin has " + (bytes.length - at) + " bytes spare");
+    need(at === bytes.length, name + " has " + (bytes.length - at) + " bytes spare");
     return out;
   }
 
   // First word at or after `term`. The list is sorted, which is what makes both
   // an exact hit and a prefix run findable without scanning 267,000 entries.
-  function firstAtOrAfter(prefix) {
-    var lo = 0, hi = words.length;
+  function firstAtOrAfter(list, prefix) {
+    var lo = 0, hi = list.length;
     while (lo < hi) {
       var mid = (lo + hi) >> 1;
-      if (words[mid] < prefix) lo = mid + 1; else hi = mid;
+      if (list[mid] < prefix) lo = mid + 1; else hi = mid;
     }
     return lo;
   }
 
-  // Rows whose description contains this term as a word, or as the start of
-  // one -- "asbest" finds "asbestos". Substring matching mid-word is not
-  // offered: it is not what the index can answer, and pretending otherwise
-  // would silently return less than the reader expects.
-  function rowsMatching(prefix) {
-    var hit = new Set();
-    for (var i = firstAtOrAfter(prefix); i < words.length; i++) {
-      if (words[i].lastIndexOf(prefix, 0) !== 0) break;   // startsWith
-      var rows = postings[i];
-      for (var k = 0; k < rows.length; k++) hit.add(rows[k]);
+  // The other spellings of a typed word that count as the same word, matched
+  // whole. A typed word already finds every word it starts ("taser" finds
+  // "tasers", "asbest" finds "asbestos"), but not the other way: on 7 Dec 2026
+  // "tasers" found no record and "taser" found 11. So a word that looks like a
+  // plural also finds its singular, and one ending in a consonant and y finds
+  // its -ies plural, which no prefix reaches ("battery", "batteries").
+  //
+  // Whole words only, never prefixes, or "bridges" would find "bridg..." --
+  // fine -- but "parts" would find "partner" through "part". And small on
+  // purpose: English plurals, no stemming of verbs, so what was found is
+  // always recognisably what was typed. A plural of three letters before the
+  // s ("cars", "news") keeps its s: "news" must not find every "new".
+  function termForms(t) {
+    // One plural rule at most: "batteries" is "battery", never also "batterie".
+    if (t.length > 4 && /[^aeiou]ies$/.test(t)) return [t.slice(0, -3) + "y"];
+    if (t.length > 4 && /(ss|x|z|ch|sh)es$/.test(t)) return [t.slice(0, -2)];
+    // Not after s or u: "glass" and "status" are not plurals.
+    if (t.length > 4 && /[^su]s$/.test(t)) return [t.slice(0, -1)];
+    if (t.length > 3 && /[^aeiou]y$/.test(t)) return [t.slice(0, -1) + "ies"];
+    return [];
+  }
+
+  // Rows whose text contains this term as a word, or as the start of one, or
+  // as one of termForms(). Substring matching mid-word is not offered: it is
+  // not what the index can answer, and pretending otherwise would silently
+  // return less than the reader expects.
+  function rowsMatching(ix, prefix) {
+    var hit = new Set(), list = ix.words, i, k, rows;
+    for (i = firstAtOrAfter(list, prefix); i < list.length; i++) {
+      if (list[i].lastIndexOf(prefix, 0) !== 0) break;   // startsWith
+      rows = ix.postings[i];
+      for (k = 0; k < rows.length; k++) hit.add(rows[k]);
     }
+    termForms(prefix).forEach(function (form) {
+      // Words starting with the typed term are already in; "batteries" from
+      // "battery" is not, and a form that is itself a prefix match adds nothing.
+      if (form.lastIndexOf(prefix, 0) === 0) return;
+      var at = firstAtOrAfter(list, form);
+      if (list[at] !== form) return;
+      rows = ix.postings[at];
+      for (k = 0; k < rows.length; k++) hit.add(rows[k]);
+    });
     return hit;
   }
 
-  // Every term must match, so a two-word query narrows rather than widens.
-  function descMatches(query) {
+  // A vendor name word for one typed word, for a search that mixes a vendor
+  // with what the contract is for: "kiewit bridge" found nothing on 7 Dec
+  // 2026, because the vendor had to match the whole query and the description
+  // had to hold every word. Whole words below five letters, or "dell" finds
+  // RIDDELL and "ups" every GROUPS; from five, the start of a word, the same
+  // allowance vendorPlan makes for names that run their words together.
+  function vendorWord(t) {
+    return new RegExp("(^|[^a-z0-9])(" + t + ")" + (t.length < 5 ? "(?![a-z0-9])" : ""));
+  }
+
+  // The words of a query, and for each one the rows whose description or AI
+  // summary holds it and the vendors whose name does. A row is found when
+  // every word is in at least one of those places and one word at least is in
+  // its text: a query whose words are all in the vendor's name is vendorPlan's
+  // to answer, and it answers it more strictly.
+  //
+  // `desc` and `ai` are the indexes the reader ticked, loaded; either may be
+  // null. Every term must match, so a two-word query narrows rather than widens.
+  function textPlan(query, desc, ai) {
     var terms = query.split(/[^a-z0-9]+/).filter(function (t) { return t.length >= 2; });
-    if (!terms.length) return null;
-    var hit = rowsMatching(terms[0]);
-    for (var i = 1; i < terms.length && hit.size; i++) {
-      var next = rowsMatching(terms[i]), both = new Set();
-      hit.forEach(function (row) { if (next.has(row)) both.add(row); });
-      hit = both;
+    if (!terms.length || (!desc && !ai)) return null;
+    var plan = { terms: terms, desc: [], ai: [], vend: [], vre: [] };
+    terms.forEach(function (t) {
+      plan.desc.push(desc ? rowsMatching(desc, t) : null);
+      plan.ai.push(ai ? rowsMatching(ai, t) : null);
+      if (terms.length < 2) return;
+      var re = vendorWord(t), hit = new Uint8Array(vendors.length), v, g;
+      for (v = 0; v < vlow.length; v++) if (re.test(vlow[v])) hit[v] = 1;
+      // A reviewed company name answers for its spellings, as in apply().
+      if (vgroup) {
+        for (g = 0; g < groupNames.length; g++) {
+          if (!re.test(groupNames[g].toLowerCase())) continue;
+          for (v = 0; v < vgroup.length; v++) if (vgroup[v] === g) hit[v] = 1;
+        }
+      }
+      plan.vend.push(hit);
+      plan.vre.push(re);
+    });
+    return plan;
+  }
+
+  // 0: the row is not found. 1: found by the state's own words, with the
+  // vendor's name where it helps. 2: found only because an AI summary holds a
+  // word the state's words do not -- the row is labelled, because a reporter
+  // must not take a model's paraphrase for what the document says.
+  function textHit(plan, row, v) {
+    var byText = false, needsAi = false;
+    for (var k = 0; k < plan.terms.length; k++) {
+      if (plan.desc[k] && plan.desc[k].has(row)) { byText = true; continue; }
+      if (plan.vend.length && plan.vend[k][v]) continue;
+      if (plan.ai[k] && plan.ai[k].has(row)) { byText = needsAi = true; continue; }
+      return 0;
     }
-    return hit;
+    return !byText ? 0 : needsAi ? 2 : 1;
+  }
+
+  // The words of a vendor's name a textPlan matched, for the highlight.
+  function planRanges(plan, low, v) {
+    var out = [];
+    for (var k = 0; k < plan.vend.length; k++) {
+      if (!plan.vend[k][v]) continue;
+      var m = plan.vre[k].exec(low);
+      if (m) out.push([m.index + m[1].length, m.index + m[1].length + m[2].length]);
+    }
+    return out.length ? out.sort(function (x, y) { return x[0] - y[0]; }) : null;
   }
 
   function loadVtok() {
@@ -3447,6 +3611,7 @@
     return {
       q: $("q").value.trim(),
       indesc: $("indesc").checked,
+      inai: $("inai").checked,
       type: $("type").value,
       status: si === "" ? "" : meta.statuses[+si],
       agency: ei === "" ? "" : meta.entities[+ei],
@@ -3468,6 +3633,7 @@
     var p = new URLSearchParams();
     if (s.q) p.set("q", s.q);
     if (s.indesc) p.set("indesc", "1");
+    if (s.inai) p.set("inai", "1");
     if (s.type) p.set("type", s.type);
     if (s.status) p.set("status", s.status);
     if (s.agency) p.set("agency", s.agency);
@@ -3492,6 +3658,7 @@
   // page to say out loud rather than being dropped.
   function stateFrom(params) {
     var s = { q: params.get("q") || "", indesc: params.get("indesc") === "1",
+              inai: params.get("inai") === "1",
               type: "", status: "", agency: "",
               from: params.get("from") || "", through: params.get("through") || "",
               when: "",
@@ -3526,6 +3693,10 @@
     take("desc", desc, desc === "has" || desc === "none");
     var when = params.get("when");
     take("when", when, WHEN.indexOf(when) >= 0);
+    if (s.inai && !aiSearchable()) {
+      s.inai = false;
+      ignored.push("AI summary search (this build has no index of them)");
+    }
     var sort = params.get("sort"), way = params.get("dir");
     if (sort !== null || way !== null) {
       var k = SORT_NAMES.indexOf(sort);
@@ -3545,6 +3716,8 @@
     $("q").value = s.q;
     $("indesc").checked = s.indesc;
     searchDesc = s.indesc;
+    // A build without the AI index cannot honour inai=1; stateFrom has said so.
+    $("inai").checked = searchAi = s.inai && aiSearchable();
     $("type").value = s.type;
     $("status").value = s.status ? String(meta.statuses.indexOf(s.status)) : "";
     $("entity").value = s.agency ? String(meta.entities.indexOf(s.agency)) : "";
@@ -3591,19 +3764,28 @@
   // Returns a promise for the first apply() with the answer, because under
   // ?selftest=1 the report reads the rendered table and must not run before
   // there is one.
-  function setSearchDesc(on) {
-    searchDesc = on;
-    $("indesc").checked = on;
+  //
+  // The AI-summary box works the same way with its own index; `ai` picks it.
+  function setSearchText(ai, on) {
+    var box = ai ? "inai" : "indesc";
+    if (ai) searchAi = on; else searchDesc = on;
+    $(box).checked = on;
     if (!on) { apply(); return Promise.resolve(); }
-    return loadIndex().then(apply, function (e) {
-      $("indesc").checked = searchDesc = false;
+    return (ai ? aiIndex : descIndex).load().then(apply, function (e) {
+      $(box).checked = false;
+      if (ai) searchAi = false; else searchDesc = false;
       // Re-filter without it, so the table is not left stale -- or, on a
       // page that arrived by link, never drawn at all.
       apply();
       $("count").insertAdjacentText("beforeend",
-        " · Could not load the description index — " + e.message);
+        " · Could not load the " + (ai ? "AI summary" : "description") + " index — " + e.message);
     });
   }
+  function setSearchDesc(on) { return setSearchText(false, on); }
+
+  // A build carries the AI index only from Dec 2026, and a page offers the
+  // box only on one that does.
+  function aiSearchable() { return hasAi && (meta.aiWordCount || 0) > 0; }
 
   // -------------------------------------------------------------------- run
 
@@ -3633,6 +3815,8 @@
     });
     $("when").title = "Counted from " + fmtDate(dataDay()) + ", the day this data is from";
     $("indesc").addEventListener("change", function () { setSearchDesc($("indesc").checked); });
+    $("inai-field").hidden = !aiSearchable();
+    $("inai").addEventListener("change", function () { setSearchText(true, $("inai").checked); });
     $("csv").addEventListener("click", exportPermalinks);
     $("csv-src").addEventListener("click", exportWithSources);
     $("reset").addEventListener("click", function () {
@@ -3640,8 +3824,9 @@
       ["type", "status", "entity", "desc", "when"].forEach(function (id) { $(id).value = ""; });
       syncEntityInput();
       $("indesc").checked = false;
+      $("inai").checked = false;
       $("baddates").checked = false;
-      searchDesc = false;
+      searchDesc = searchAi = false;
       // The sort too. Reset left it alone, so after sorting by Begins, newest
       // first, the "everything" it went back to opened on the state's typo
       // years rather than the largest amounts the page starts with, and the
@@ -3708,7 +3893,17 @@
       note.textContent = "Not applied from the link: " + read.ignored.join(", ") + ".";
       $("status-bar").appendChild(note);
     }
-    var drawn = read.state.indesc ? setSearchDesc(true) : (apply(), Promise.resolve());
+    var wants = [];
+    if (read.state.indesc) wants.push(descIndex.load());
+    if (read.state.inai && aiSearchable()) wants.push(aiIndex.load());
+    // Both indexes before the first apply(), so a link naming both draws its
+    // answer once rather than a narrower one first. A failed load goes through
+    // setSearchText, which unticks that box and says why.
+    var drawn = wants.length
+      ? Promise.all(wants).then(apply, function () {
+          return setSearchText(false, searchDesc).then(function () { return setSearchText(true, searchAi); });
+        })
+      : (apply(), Promise.resolve());
     requestAnimationFrame(render); // re-measure once layout has settled
     return drawn;
   }
@@ -3745,6 +3940,7 @@
       agencyMatch: agencyMatch,
       vendorPlan: vendorPlan,
       vendorRanges: vendorRanges,
+      termForms: termForms,
       markRanges: markRanges,
       whenRange: whenRange,
       addDays: addDays,

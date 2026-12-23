@@ -116,9 +116,10 @@ The lint reads the code; `scripts/check_page.cjs` runs it. It serves a built sit
 passed", if the page throws or asks for anything off that server, if a search does not
 narrow the count, if Tab through the rows or Enter on one drops focus on the body, or if
 axe-core finds a WCAG 2.1 A or AA violation with a row open — on a 1366×900 desktop and
-a 390×844 phone. Since Nov 2026 it also holds [the search](#how-the-search-matches) to 37
+a 390×844 phone. Since Nov 2026 it also holds [the search](#how-the-search-matches) to 60
 known answers, looks up a vendor from the table with its name run together and with its
-words reversed, types "dot" into the Agency box, checks that a "Began or ends" preset
+words reversed, searches a vendor and a topic together and a plural with descriptions
+ticked, checks that every row the AI summaries add is counted and marked as such, types "dot" into the Agency box, checks that a "Began or ends" preset
 narrows the table, reaches the address and leaves it again with Reset, and that the list
 of agencies opens inside the screen on both viewports. Until Oct 2026 only a person ran the selftest, and the keyboard and
 screen-reader paths had never been checked at all: every scroll re-rendered the focused
@@ -500,6 +501,7 @@ So the payload is split by access pattern:
 | document lists for rows publishing several — **fetched on click**, 363 blocks | 1.51 MB raw |
 | descriptions — **fetched on click**, 362 blocks | 49.95 MB raw |
 | description search index — **fetched only if you tick the box** | 9.92 MB |
+| AI summary search index — **fetched only if you tick its box** (22 Dec 2026 data, `gzip -9`) | 1.51 MB |
 
 `docCount` joined `cols.u8.bin` as a seventh column and moved the resident figure by
 0.001 MB, because it is one byte a row and gzip eats a near-constant column. It will grow
@@ -578,7 +580,36 @@ still the only place two spellings are treated as one company. The count and tot
 a search do now include every spelling the search finds, so a total for `je dunn` read
 before this change is smaller than one read after it. The highlight marks the stretch of
 the name that matched, so a row's reason for being there is on screen. Document numbers
-and the description search match as they did.
+match as they did.
+
+**Vendor and topic words together (Dec 2026).** With *descriptions* ticked, each word of
+the query may be found in the vendor's name or in the row's description, as long as one
+of them at least is in the description: `kiewit bridge` finds Kiewit's records that
+mention a bridge. Before, the vendor had to match the whole query and the description had
+to hold every word, so it found nothing. A vendor word under five letters has to be a
+whole word of the name (`dell` must not find RIDDELL); a query whose words are all in the
+name is left to the vendor rules above. A description word also finds its plural's
+singular and a `-y` word its `-ies` plural (`termForms`), whole words only, so `tasers`
+finds `taser` and `battery` finds `batteries`, while `news` does not find `new`.
+
+**AI summaries can be searched too**, by ticking their own box. They have their own index
+(`aiwords.bin`, `aipostings.bin`), and a row found only because its summary holds a word
+is marked **AI** beside its document number, with the count saying how many such rows
+there are: a reporter must not take a model's paraphrase for the state's words. On the
+22 Dec 2026 data (779,285 rows; local build, measured 23 Dec):
+
+| Typed | Descriptions, before | Descriptions, now | With AI summaries (only through one) |
+| --- | ---: | ---: | ---: |
+| `kiewit bridge` | 0 | 1 | 1 (0) |
+| `tasers` | 0 | 8 | 24 (16) |
+| `body cameras` | 8 | 64 | 65 (1) |
+| `motorola radios` | 11 | 36 | 45 (9) |
+| `medicaid` | 28 | 28 | 146 (118) |
+| `asbestos removal` | 97 | 98 | 165 (67) |
+
+`kiewit bridge` stays small because the words are not there: 85 of the 186 records
+`kiewit` finds have no description (9 of its 20 of $1M or more), and the rest do not use
+the word. That is a coverage gap, not a search one.
 
 **The Agency box** answers to other names as well as the state's. The state's list keeps
 names the agencies have dropped: "Roads, Department of" has been the Department of

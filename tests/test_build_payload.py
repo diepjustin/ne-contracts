@@ -228,9 +228,16 @@ def test_descriptions_and_ai_summaries_travel_to_the_blocks_with_their_sources(s
     assert sum(1 for m in models if m) == 1
     assert meta["aiModels"] == list(build_site.AI_MODELS)
 
-    # The one description is searchable, and nothing but descriptions is.
+    # The one description is searchable, and nothing but descriptions is: the
+    # summary's words are in an index of their own, which the page labels as AI.
     assert meta["wordCount"] > 0
-    assert ne_format.read_index(outdir)["highway"] == [described]
+    words = ne_format.read_index(outdir)
+    assert words["highway"] == [described]
+    assert "roofing" not in words
+    ai_words = ne_format.read_index(outdir, ne_format.AI_WORDS, ne_format.AI_POSTINGS)
+    assert meta["aiWordCount"] == len(ai_words)
+    assert ai_words["roofing"] == [summarised]
+    assert "highway" not in ai_words
 
 
 def test_a_build_with_no_descriptions_or_summaries_still_writes_every_block_it_promises(site):
@@ -239,6 +246,7 @@ def test_a_build_with_no_descriptions_or_summaries_still_writes_every_block_it_p
     meta = ne_format.read_payload(outdir)[4]
 
     assert meta["descCount"] == 0 and meta["aiCount"] == 0 and meta["wordCount"] == 0
+    assert meta["aiWordCount"] == 0
     assert meta["vendorGroups"] == []
     assert ne_format.read_desc_blocks(outdir, 1) == [b""]
     assert ne_format.read_ai_blocks(outdir, 1) == [b""]
@@ -460,6 +468,11 @@ def test_a_nan_amount_is_published_as_zero_and_does_not_stop_the_build(site):
 
 # --- a payload that does not read back is not published ----------------------------------------
 
+def flip_if_there(path):
+    if os.path.exists(path):
+        flip(path)
+
+
 CORRUPTIONS = [
     ("an amount", "write_payload", lambda out: flip(os.path.join(out, ne_format.COLS_F64)),
      "column 'amount' does not survive the round trip"),
@@ -477,8 +490,12 @@ CORRUPTIONS = [
      "description round trip failed"),
     ("an AI summary", "write_ai_blocks", lambda out: flip(ne_format.ai_path(out, 0)),
      "AI summary round trip failed"),
-    ("the search index", "write_index", lambda out: flip(os.path.join(out, ne_format.POSTINGS)),
-     "search index does not survive the round trip"),
+    # write_index writes both indexes, the AI one first; each case damages only its own.
+    ("the search index", "write_index", lambda out: flip_if_there(os.path.join(out, ne_format.POSTINGS)),
+     "^search index does not survive the round trip"),
+    ("the AI summary index", "write_index",
+     lambda out: flip_if_there(os.path.join(out, ne_format.AI_POSTINGS)),
+     "AI summary index does not survive the round trip"),
     ("a vendor group", "write_vendor_groups", lambda out: flip(os.path.join(out, ne_format.VGROUP), 0),
      "vendor groups do not survive the round trip"),
     # described_site: the description is on row 1, the AI summary on row 2, nothing on row 0.
@@ -598,3 +615,8 @@ def test_ai_summaries_can_be_attached_to_a_build_that_had_none(site):
                                        "unclear": False, "summary": "A roofing contract."}])
     site.run("--ai-summaries-only")
     assert b"A roofing contract." in ne_format.read_ai_blocks(outdir, 4)
+    # Searchable too: the nightly attach is how most summaries reach the site,
+    # and an index left from the full build would not hold this one.
+    meta = json.load(open(os.path.join(outdir, ne_format.META), encoding="utf-8"))
+    ai_words = ne_format.read_index(outdir, ne_format.AI_WORDS, ne_format.AI_POSTINGS)
+    assert "roofing" in ai_words and meta["aiWordCount"] == len(ai_words)

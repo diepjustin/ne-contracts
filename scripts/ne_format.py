@@ -108,6 +108,11 @@ AI_SRC = "aisrc.bin"
 AI_DOC = "aidoc.bin"
 WORDS = "words.bin"
 POSTINGS = "postings.bin"
+# The same index, over the AI summaries rather than the state's own words.
+# Its own pair of files, not more words in the first: the page has to say which
+# matches came from a model, and a word list shared by both could not tell it.
+AI_WORDS = "aiwords.bin"
+AI_POSTINGS = "aipostings.bin"
 VGROUP = "vgroup.bin"
 
 # What the page loads before it can render anything, in the order it needs them.
@@ -630,12 +635,12 @@ def _varint(value):
             return bytes(out)
 
 
-def write_index(outdir, postings):
+def write_index(outdir, postings, words_name=WORDS, postings_name=POSTINGS):
     """`postings` maps word -> sorted row ids. Written in sorted word order."""
     words = sorted(postings)
-    with open(os.path.join(outdir, WORDS), "wb") as f:
+    with open(os.path.join(outdir, words_name), "wb") as f:
         f.write("\n".join(words).encode("utf-8"))
-    with open(os.path.join(outdir, POSTINGS), "wb") as f:
+    with open(os.path.join(outdir, postings_name), "wb") as f:
         for word in words:
             rows = postings[word]
             blob = bytearray(_varint(len(rows)))
@@ -647,11 +652,11 @@ def write_index(outdir, postings):
     return words
 
 
-def read_index(outdir):
+def read_index(outdir, words_name=WORDS, postings_name=POSTINGS):
     """word -> row ids, decoded from the two files alone."""
-    with open(os.path.join(outdir, WORDS), encoding="utf-8") as f:
+    with open(os.path.join(outdir, words_name), encoding="utf-8") as f:
         words = f.read().split("\n")
-    blob = open(os.path.join(outdir, POSTINGS), "rb").read()
+    blob = open(os.path.join(outdir, postings_name), "rb").read()
 
     at = 0
 
@@ -674,7 +679,7 @@ def read_index(outdir):
             rows.append(previous)
         out[word] = rows
     if at != len(blob):
-        raise ValueError(f"{POSTINGS}: {len(blob) - at} bytes past the last word")
+        raise ValueError(f"{postings_name}: {len(blob) - at} bytes past the last word")
     return out
 
 

@@ -867,7 +867,7 @@ def main():
     # invisible: the page just behaves as though the feature is not there.
     on_disk = json.load(open(os.path.join(outdir, ne_format.META), encoding="utf-8"))
     for key in ("wordCount", "vendorGroups", "descCount", "descSources",
-                "aiCount", "aiModels", "aiFormatVersion", "bytes", "digests"):
+                "aiCount", "aiModels", "aiFormatVersion", "aiWordCount", "bytes", "digests"):
         if key not in on_disk:
             sys.exit(f"meta.json is missing {key!r} — it was added after the file was written")
 
@@ -1126,32 +1126,39 @@ def write_vendor_groups(outdir, vendor_names, columns, meta):
           f"${sum(spend.values()) / 1e9:.2f} B")
 
 
-def write_search_index(outdir, descriptions, meta):
+def write_search_index(outdir, descriptions, meta, ai=False):
     """Build the index, write it, and prove it decodes back to what went in.
 
     Verified the same way as everything else here -- read from disk rather than
     trusted -- because a subtly wrong index is worse than no index: it does not
     fail, it just quietly stops finding some contracts, and nobody can tell the
     difference between "no results" and "the index dropped them".
+
+    ai=True indexes the AI summaries instead, into their own files and
+    meta.aiWordCount. They were kept out of search until Dec 2026, when Justin
+    chose to include them; the page labels every row found only through one,
+    which it can do because the two indexes never share a file.
     """
+    names = ((ne_format.AI_WORDS, ne_format.AI_POSTINGS) if ai
+             else (ne_format.WORDS, ne_format.POSTINGS))
+    key = "aiWordCount" if ai else "wordCount"
     if not descriptions:
-        meta["wordCount"] = 0
+        meta[key] = 0
         return
 
     postings = build_index(descriptions)
-    words = ne_format.write_index(outdir, postings)
+    words = ne_format.write_index(outdir, postings, *names)
 
-    decoded = ne_format.read_index(outdir)
+    decoded = ne_format.read_index(outdir, *names)
     if decoded != dict(postings):
         differing = [w for w in postings if decoded.get(w) != postings[w]]
-        sys.exit(f"search index does not survive the round trip "
+        sys.exit(f"{'AI summary' if ai else 'search'} index does not survive the round trip "
                  f"({len(differing):,} words differ, e.g. {differing[:3]})")
 
-    meta["wordCount"] = len(words)
-    size = (os.path.getsize(os.path.join(outdir, ne_format.WORDS))
-            + os.path.getsize(os.path.join(outdir, ne_format.POSTINGS)))
+    meta[key] = len(words)
+    size = sum(os.path.getsize(os.path.join(outdir, name)) for name in names)
     total = sum(len(v) for v in postings.values())
-    print(f"search index  : {len(words):,} words, {total:,} postings, "
+    print(f"{'AI index' if ai else 'search index'}  : {len(words):,} words, {total:,} postings, "
           f"{size / 1e6:.1f} MB raw — verified from disk")
 
 
@@ -1362,6 +1369,10 @@ def write_ai_files(outdir, summaries, sources, documents, n, meta):
     ne_format.write_ai_sources(outdir, sources, n)
     ne_format.write_ai_documents(outdir, documents, n)
     meta["aiFormatVersion"] = ne_format.AI_FORMAT_VERSION
+    # Here rather than beside the description index, so --ai-summaries-only
+    # rebuilds it too: an index left from the last full build would find rows
+    # by summaries that have since been redone, and miss the new ones.
+    write_search_index(outdir, summaries, meta, ai=True)
     for name in (ne_format.AI_SRC, ne_format.AI_DOC):
         path = os.path.join(outdir, name)
         meta.setdefault("bytes", {})[name] = os.path.getsize(path)

@@ -240,3 +240,19 @@ def test_the_scanned_list_streams_doc_text_and_keeps_the_newest_entry(tmp_path):
     found = ocr_pilot.scanned_documents(str(path))
     assert list(found) == ["a", "b", "c"]
     assert [v for v in found.values() if v] == [("C", "c", 5)]
+
+
+def test_extract_text_requeues_a_failed_document_under_its_own_number(monkeypatch, capsys):
+    """The retry path looked the document number up by token in a dict keyed by number,
+    so the first failed document it found raised KeyError: the 23 Dec 2026 night ran the
+    Dec 6 code for the first time and extract_text exited 1 having done nothing."""
+    import argparse
+    targets = [("80-2-1555", "tokA"), ("80-2-1468", "tokB")]
+    monkeypatch.setattr(extract_text, "load_targets", lambda group=None, entities=None: ("base", targets))
+    monkeypatch.setattr(extract_text, "entity_filter", lambda which: None)
+    monkeypatch.setattr(extract_text, "load_checkpoint",
+                        lambda: {"tokA": {"status": "text"}, "tokB": {"status": "error", "detail": "timeout"}})
+    args = argparse.Namespace(extras=False, group=None, entities="all", retry_errors=False,
+                              retry_non_pdf=False, status=True)
+    extract_text.run(args)
+    assert capsys.readouterr().out.splitlines() == ["TOTAL=2", "DONE=1", "REMAINING=1"]

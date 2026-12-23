@@ -570,7 +570,10 @@ def run(args):
     # and a few hundred a run (ocr_io.retry_tokens), so one bad night is not permanent.
     if not args.retry_errors:
         queued = {tok for _dn, tok in todo}
-        doc_of = dict(targets)
+        # Keyed by token: targets are (doc, token) pairs, and dict(targets) keyed them by
+        # document number, so the first retry raised KeyError and the 23 Dec 2026 night
+        # extracted nothing.
+        doc_of = {tok: dn for dn, tok in targets}
         todo += [(doc_of[tok], tok) for tok in ocr_io.retry_tokens(
             (tok for _dn, tok in targets if tok not in queued), store, fetch_failed)]
     # Against the selected targets, not the whole checkpoint: with a --group or

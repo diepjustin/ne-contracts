@@ -301,3 +301,13 @@ def test_redo_asks_again_only_where_the_newest_answer_is_another_models(summarie
     monkeypatch.setattr(sys, "argv", ["generate_ai_summaries.py", "--redo"])
     assert run_main(gas) == 0
     assert sorted(asked) == ["text fresh", "text old"]
+
+
+def test_redo_status_says_how_many_the_rule_answers(summaries, monkeypatch, capsys):
+    src, out = summaries
+    src.write_text(ocr_line("a", text="Document Cancelled") + ocr_line("b", text="A real contract."))
+    out.write_text("".join(json.dumps({"tok": t, "doc": "D", "model": "llama3.1:8b-instruct-q4_K_M",
+                                       "summary": "Llama."}) + "\n" for t in ("a", "b")))
+    monkeypatch.setattr(sys, "argv", ["generate_ai_summaries.py", "--redo", "--status"])
+    assert run_main(gas) == 0
+    assert "REDO_BY_RULE=1  REDO_BY_MODEL=1" in capsys.readouterr().out

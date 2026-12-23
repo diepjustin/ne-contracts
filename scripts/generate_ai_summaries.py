@@ -339,6 +339,11 @@ def run(args):
         print(f"TOTAL_OCR_TEXT={len(sources):,} documents{shard_note}")
         print(f"DONE={len(sources) - new:,}  REMAINING={new:,}  RETRY={len(retries):,}"
               + (f"  REDO={len(redo):,}" if args.redo else ""))
+        if args.redo:
+            # Said apart, so the figure is not read as that many model calls: on the Mac
+            # on 23 Dec 2026, 21,265 of the first 105,937 were notices.
+            by_rule = sum(1 for tok in redo if is_notice(sources[tok][1]))
+            print(f"REDO_BY_RULE={by_rule:,}  REDO_BY_MODEL={len(redo) - by_rule:,}")
         return 0
 
     if todo and not ollama_available():

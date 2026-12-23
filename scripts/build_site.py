@@ -60,7 +60,6 @@ SCRAPE_META = os.path.join(ROOT, "data", "scrape_meta.json")
 SCOPE_JSONL = os.path.join(ROOT, "data", "scope.jsonl")
 AI_SUMMARIES_JSONL = os.path.join(ROOT, "data", "ai_summaries.jsonl")
 OUT_DIR = ROOT
-OUT_JSON = os.path.join(OUT_DIR, "data.json")
 
 DETAIL_BASE = "https://statecontracts.nebraska.gov/Search/SearchDocuments"
 VIEW_BASE = "https://statecontracts.nebraska.gov/Search/ViewDocument?D="

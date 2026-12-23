@@ -283,15 +283,6 @@ def _fetch_page(session, page):
     return session.get(f"{RESULTS_URL}?page={page}", timeout=SEARCH_TIMEOUT)
 
 
-def fetch_view_urls_parallel(records):
-    """Fetch view URLs for a page of records in parallel, on search-free sessions.
-
-    Kept alongside fetch_documents_parallel because the two answer different
-    questions and the tests speak in this one's terms.
-    """
-    return list(_detail_pool.map(lambda r: get_view_url(r["detail_url"]), records))
-
-
 def fetch_documents_parallel(records):
     """Every document for a page of records, in parallel on search-free sessions.
 

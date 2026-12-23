@@ -665,3 +665,19 @@ def test_a_description_running_into_the_cut_drops_the_partial_line_and_says_so(t
     assert "And more" not in records["A"]["description"] and records["A"]["partial"] is True
     assert records["B"]["description"] == "Coaches Replay system to be used by MBB."
     assert "partial" not in records["B"]
+
+
+def test_a_description_found_only_on_the_cut_line_is_kept_as_partial(tmp_path, monkeypatch):
+    """The other half of M3. Where the partial last line holds the only description,
+    dropping it lost 18 published descriptions on 23 Dec 2026 and the publish guard
+    refused the file. The state's words up to the cut are kept, marked partial."""
+    text = ("PROFESSIONAL SERVICES AGREEMENT\nbetween the parties below\n"
+            "1. SERVICES. The Independent Contractor was the successful bidd")
+    doc_text, out = tmp_path / "doc_text.jsonl", tmp_path / "scope.jsonl"
+    with open(doc_text, "w", encoding="utf-8") as f:
+        f.write(json.dumps({"tok": "A", "data": {"status": "text", "doc": "A", "text": text,
+                                                  "clipped": True}}) + "\n")
+    run_main(monkeypatch, doc_text, out)
+    records = [json.loads(line) for line in out.read_text().splitlines()]
+    assert len(records) == 1 and records[0]["partial"] is True
+    assert records[0]["description"] == "The Independent Contractor was the successful bidd \u2026"

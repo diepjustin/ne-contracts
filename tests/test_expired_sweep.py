@@ -271,6 +271,8 @@ def test_it_appends_only_and_records_each_row_in_the_flip_ledger(swept):
     today = datetime.date.today().isoformat()
     assert ledger() == {scrape.ledger_key(rec(i)["detail_url"]): today for i in (3, 4)}
     assert len(swept.written) == 2, "one documents entry per row, so the two files agree"
+    # So build_site never dates one of these as a new contract (change_log.py).
+    assert [e.get("via") for e in swept.written] == ["sweep", "sweep"]
 
 
 def test_a_second_sweep_over_the_same_listing_appends_nothing(swept, search):

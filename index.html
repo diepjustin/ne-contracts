@@ -2,9 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-FJ9wOgHmPq5jtGgHjw01HSJtAsfaaNs244lKgMigLUA='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-ZxjYtYA8o1KM4C+jN0yQlx1hFQBxKidt4CrIhGS/ojc='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Nebraska State Contracts &amp; Purchase Orders</title>
+<link rel="alternate" type="application/rss+xml" title="What changed: new records and amounts" href="feed.xml">
 <meta name="description" content="Searchable database of Nebraska state agency and university contracts and purchase orders from the Nebraska State Contracts Database.">
 <style>
   :root {
@@ -353,6 +354,12 @@
   .amt { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; font-family: var(--mono); }
   .dt  { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--muted); font-family: var(--mono); }
   .vendor { min-width: 200px; }
+  /* First seen: blank for the records already listed when the nightly began, which is
+     most of them, so it is the quietest column. */
+  .seen { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--muted); font-family: var(--mono); }
+  #detail .history { margin: 2px 0 5px; font-size: 12px; color: var(--muted); }
+  #detail .history ul { margin: 2px 0 0; padding-left: 18px; }
+  #detail .history .new { color: var(--text); font-weight: 600; }
   .doc a { color: var(--accent); text-decoration: none; font-variant-numeric: tabular-nums; font-family: var(--mono); font-weight: 600; }
   .doc a:hover { text-decoration: underline; }
   .pill {
@@ -444,6 +451,9 @@
     #scroller td.end { grid-area: end; font-size: 12px; white-space: nowrap; }
     #scroller td.end::before { content: "\2013\00a0"; }
     #scroller td.ag { grid-area: agency; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* No room on the card's three lines. Its sort button stays in the header row, and
+       the panel a tap opens says when the record was first seen. */
+    #scroller td.seen { display: none; }
   }
 </style>
 </head>
@@ -474,9 +484,18 @@
             word order do not matter: <i>je dunn</i> also finds J.E. DUNN, and <i>john smith</i>
             finds SMITH, JOHN W. Spellings are found together, not merged — each stays its own
             vendor in the table and the export. The Agency box also answers to names in everyday
-            use, such as DOT, DHHS and UNL, and fills in the state's own. <i>Began or ends</i>
-            counts its days from the date this data was last updated, not from today, and leaves
+            use, such as DOT, DHHS and UNL, and fills in the state's own. <i>When</i>
+            counts the state's dates from the date this data was last updated, not from today, and leaves
             out records with no date to count.
+          </p>
+          <p>
+            <i>First seen</i> is the date this site's nightly scrape first found a record, not a
+            date the state publishes: the record appeared on the state's site some time after the
+            previous night's scrape. It is blank for records that were already listed when the
+            nightly began on 11 September 2026. The <i>When</i> box finds new records and amounts the
+            state changed; a record first found already ended is not counted as new. Click a row
+            for every change recorded to it, and follow the
+            <a href="feed.xml">RSS feed</a> for one entry a night.
           </p>
           <p>
             Document numbers link to the original PDF on the state's servers at
@@ -573,15 +592,26 @@
       <input id="y1" class="yr" type="number" placeholder="2030" inputmode="numeric">
     </div>
     <div class="field">
-      <label for="when">Began or ends</label>
-      <!-- Counted from the day of the data; start() puts that date in the title. -->
+      <label for="when">When</label>
+      <!-- Counted from the day of the data; start() puts that date in the title. The
+           first group is this site's own observations (firstseen.bin, changes.json) and
+           is offered only once they load; the second is the state's own dates. -->
       <select id="when">
         <option value="">Any time</option>
-        <option value="began30">Began, last 30 days</option>
-        <option value="began90">Began, last 90 days</option>
-        <option value="ends30">Ends, next 30 days</option>
-        <option value="ends90">Ends, next 90 days</option>
-        <option value="ends180">Ends, next 180 days</option>
+        <optgroup label="Seen by the nightly scrape" id="when-seen" hidden disabled>
+          <option value="new1">New, last night</option>
+          <option value="new7">New, last 7 days</option>
+          <option value="new30">New, last 30 days</option>
+          <option value="amt7">Amount changed, last 7 days</option>
+          <option value="amt30">Amount changed, last 30 days</option>
+        </optgroup>
+        <optgroup label="The state's dates">
+          <option value="began30">Began, last 30 days</option>
+          <option value="began90">Began, last 90 days</option>
+          <option value="ends30">Ends, next 30 days</option>
+          <option value="ends90">Ends, next 90 days</option>
+          <option value="ends180">Ends, next 180 days</option>
+        </optgroup>
       </select>
     </div>
   </div>
@@ -644,6 +674,7 @@
       <th data-k="4"><button type="button" class="sort">Ends <span class="ind"></span></button></th>
       <th data-k="5"><button type="button" class="sort">Status <span class="ind"></span></button></th>
       <th data-k="6"><button type="button" class="sort">Agency <span class="ind"></span></button></th>
+      <th data-k="8" class="seen"><button type="button" class="sort" title="The date this site's nightly scrape first found the record; blank if it was already listed when the nightly began">First seen <span class="ind"></span></button></th>
     </tr></thead>
     <tbody id="rows" tabindex="-1"></tbody>
   </table>
@@ -663,6 +694,7 @@
   <a href="https://nebraskalegislature.gov/laws/statutes.php?statute=84-602.04" target="_blank" rel="noopener">Neb. Rev. Stat. § 84-602.04</a>.
   Amounts are as the state recorded them. Active records are re-read nightly, so an amendment
   shows up the night it appears; an expired record keeps the values it had when last collected. <a href="https://github.com/diepjustin/ne-contracts/blob/main/docs/DATA.md#caveats-worth-knowing-before-you-quote-it" target="_blank" rel="noopener">What is in this data, and what is not</a>.
+  New records and changed amounts, one entry a night: <a href="feed.xml">RSS feed</a>.
 </footer>
 
 <script>
@@ -716,6 +748,7 @@
   var DESC_DOC = "descdoc.bin";
   var AI_SRC = "aisrc.bin";
   var AI_DOC = "aidoc.bin";
+  var FIRST_SEEN = "firstseen.bin", CHANGES = "changes.json";
   // The newest AI-summary format this page reads; see ne_format.AI_FORMAT_VERSION.
   // A newer one is not guessed at: its summaries are left off rather than shown
   // under a label that may no longer be true.
@@ -746,6 +779,12 @@
   // documents each summary is of (meta.aiFormatVersion 2), null on a build
   // where every summary is of the row's own document.
   var aiSrc = null, aiDoc = null;
+  // What this site saw happen (change_log.py): per row, the day the nightly first listed
+  // it, as days since 1970 with FIRST_ENDED set on a record first found already Expired,
+  // 0 where unknown; and every logged change, joined to its row. Both null on a build
+  // made before they existed, which then offers no "new" or "changed" filter at all.
+  var firstSeen = null, changeLog = null, changesOf = null;
+  var FIRST_ENDED = 0x8000, DAY_MASK = 0x7FFF;
   var vtokLoad = null;           // promise for vtok.bin, fetched only when needed
 
   // --- view state ---------------------------------------------------------
@@ -1085,7 +1124,7 @@
         RESIDENT.forEach(function (f, i) { files[f] = got[i]; });
         decode();
         return Promise.all([loadVendorGroups(), loadDescSources(), loadDescDocuments(),
-                            loadAiSources(), loadAiDocuments()]);
+                            loadAiSources(), loadAiDocuments(), loadChanges()]);
       });
   }
 
@@ -1188,6 +1227,31 @@
       }, function () {
         descSrc = null;
       });
+  }
+
+  // firstseen.bin (2 bytes a row, mostly zeros, so ~3 KB gzipped) and changes.json
+  // (~60 KB gzipped). Loaded with the page because the First seen column and its sort
+  // need the first, and the When box's "changed" presets the second. Optional, like the
+  // vendor groups: without them the column is blank and the presets are not offered.
+  function loadChanges() {
+    if (!meta.changes) return Promise.resolve();
+    return Promise.all([
+      fetch(BASE + dir + FIRST_SEEN).then(ok).then(function (r) { return r.arrayBuffer(); }),
+      fetch(BASE + dir + CHANGES).then(asJson)
+    ]).then(function (got) {
+      need(got[0].byteLength === N * 2, FIRST_SEEN + " is " + got[0].byteLength + " bytes for " + N + " rows");
+      var c = got[1], n = c.row.length;
+      need(c.field.length === n && c.from.length === n && c.to.length === n && c.seen.length === n,
+           CHANGES + " columns differ in length");
+      firstSeen = new Uint16Array(got[0]);
+      changeLog = c;
+      changesOf = {};
+      for (var k = 0; k < n; k++) (changesOf[c.row[k]] = changesOf[c.row[k]] || []).push(k);
+      $("when-seen").hidden = false;
+      $("when-seen").disabled = false;
+    }, function () {
+      firstSeen = changeLog = changesOf = null;
+    });
   }
 
   // Which of a record's documents each description was read from. Absent on a
@@ -1327,6 +1391,11 @@
       // so ordering by the stored index sorts by none of what is on screen.
       r = rankOf(meta.typeGroups.map(function (g, i) { return g + "\u0000" + meta.types[i]; }));
       return function (a, b) { return r[typeCol[a]] - r[typeCol[b]] || a - b; };
+    }
+    // By day only: a record first found already ended sorts on its date like any other.
+    if (k === 8) {
+      if (!firstSeen) return function (a, b) { return a - b; };
+      return function (a, b) { return (firstSeen[a] & DAY_MASK) - (firstSeen[b] & DAY_MASK) || a - b; };
     }
     return docCmp;
   }
@@ -1478,6 +1547,78 @@
                                   : { ends: true, from: day, to: addDays(day, days) };
   }
 
+  // The When box's first group, which counts this site's own observations rather than
+  // the state's dates: "new" is a record first seen in the window (and not first found
+  // already ended -- the expired sweep finds thousands of those, and they are not new
+  // contracts); "amt" is a record whose amount the log shows moving in the window. The
+  // window ends at meta.changes.latest, the newest night either log holds, for the same
+  // reason the presets above count from the day of the data. "seen-YYYY-MM-DD" is one
+  // night, new or amount changed, which is what each item of feed.xml links to.
+  var SEEN_PRESETS = ["new1", "new7", "new30", "amt7", "amt30"];
+
+  function isoDay(iso) {
+    var p = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || "");
+    return p ? Math.round(Date.UTC(+p[1], +p[2] - 1, +p[3]) / 86400000) : -1;
+  }
+
+  function dayYmd(day) {
+    var d = new Date(day * 86400000);
+    return d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate();
+  }
+
+  // {from, to (day numbers, inclusive), wantNew, wantAmt} or null for any other value.
+  function seenPlan(name, latest) {
+    var one = /^seen-(\d{4}-\d{2}-\d{2})$/.exec(name || "");
+    if (one) {
+      var d = isoDay(one[1]);
+      return d < 0 ? null : { from: d, to: d, wantNew: true, wantAmt: true };
+    }
+    if (SEEN_PRESETS.indexOf(name) < 0 || latest < 0) return null;
+    var days = parseInt(name.replace(/\D+/, ""), 10);
+    return { from: latest - days + 1, to: latest, wantNew: name.charAt(0) === "n",
+             wantAmt: name.charAt(0) === "a" };
+  }
+
+  // Rows the plan keeps, as a byte per row. An amount change counts when the log says
+  // the amount moved; the strings are compared as the state wrote them, so a change of
+  // format alone ("$5.00" to "$5") would count, and has not happened in the log so far.
+  function seenHits(plan) {
+    var hit = new Uint8Array(N), i;
+    if (plan.wantNew) {
+      for (i = 0; i < N; i++) {
+        var v = firstSeen[i];
+        if (v && !(v & FIRST_ENDED) && v >= plan.from && v <= plan.to) hit[i] = 1;
+      }
+    }
+    if (plan.wantAmt) {
+      var c = changeLog;
+      for (i = 0; i < c.row.length; i++) {
+        if (c.field[i] !== 0 || c.from[i] === c.to[i]) continue;
+        var day = isoDay(c.seen[i]);
+        if (day >= plan.from && day <= plan.to) hit[c.row[i]] = 1;
+      }
+    }
+    return hit;
+  }
+
+  function latestNight() { return meta.changes ? isoDay(meta.changes.latest) : -1; }
+
+  // A one-night value has no fixed option; it gets one, named for its date, so the box
+  // shows what the list is (a feed reader's link lands here).
+  function seenOption(value) {
+    var sel = $("when");
+    if (!/^seen-/.test(value) || sel.querySelector('option[value="' + value + '"]')) return;
+    var o = document.createElement("option");
+    o.value = value;
+    o.textContent = "New or changed, " + fmtDate(dayYmd(isoDay(value.slice(5))));
+    $("when-seen").appendChild(o);
+  }
+
+  function seenCell(id) {
+    var v = firstSeen ? firstSeen[id] : 0;
+    return v ? fmtDate(dayYmd(v & DAY_MASK)) : "";
+  }
+
   // The day the data is from, in Nebraska: the scrape's timestamp read in
   // Central time, since a run a little after midnight UTC is still the evening
   // before in Lincoln. Today's date only if the payload carries no date.
@@ -1593,6 +1734,8 @@
     var hasMn = !isNaN(mn), hasMx = !isNaN(mx);
     var wn = whenRange($("when").value, dataDay());
     var wcol = wn ? (wn.ends ? end : begin) : null, w0 = wn ? wn.from : 0, w1 = wn ? wn.to : 0;
+    var sp = firstSeen ? seenPlan($("when").value, latestNight()) : null;
+    var shit = sp ? seenHits(sp) : null;
 
     var order = orderFor(sortKey), out = viewBuf, count = 0, total = 0, odd = 0, top = -1;
     var p = sortDir > 0 ? 0 : N - 1, stop = sortDir > 0 ? N : -1;
@@ -1608,6 +1751,7 @@
       if (d1 && begin[j] && begin[j] > d1) continue;
       // No date is 0, which is below every window, so such a row drops out.
       if (wcol && (wcol[j] < w0 || wcol[j] > w1)) continue;
+      if (shit && !shit[j]) continue;
       if (hasMn && amount[j] < mn) continue;
       if (hasMx && amount[j] > mx) continue;
       if (q && !vhit[vendorIdx[j]] && !(dq && docHas(j, dq)) &&
@@ -1763,6 +1907,9 @@
         '<td class="st"><span class="pill ' + (statusCol[id] === 0 ? "active" : "expired") + '">' +
           esc(meta.statuses[statusCol[id]]) + "</span></td>" +
         '<td class="ag">' + esc(meta.entities[entityCol[id]]) + "</td>" +
+        '<td class="seen"' + (firstSeen && firstSeen[id] & FIRST_ENDED
+          ? ' title="First found already ended: the state listed it as Expired when this site first saw it"' : "") +
+          ">" + seenCell(id) + "</td>" +
         "</tr>";
     }
 
@@ -2380,6 +2527,32 @@
         : "");
   }
 
+  // When this site first saw the record and what the log shows the state changing,
+  // values verbatim. Nothing at all on a build without the two files, and no first-seen
+  // sentence for a record listed before the nightly began: the page cannot say when.
+  var FIELD_NAMES = ["Amount", "Vendor", "Begin date", "End date"];
+  function longDay(day) {
+    return new Date(day * 86400000).toLocaleDateString(undefined, {
+      timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
+  }
+  function historyLine(id) {
+    if (!firstSeen) return "";
+    var v = firstSeen[id], ks = changesOf[id] || [], parts = [];
+    if (v) {
+      parts.push('<span class="new">First seen ' + esc(longDay(v & DAY_MASK)) + "</span>" +
+        (v & FIRST_ENDED ? ", already listed as ended" : "") +
+        " by this site's nightly scrape");
+    }
+    if (!parts.length && !ks.length) return "";
+    var c = changeLog, list = ks.map(function (k) {
+      return "<li>" + esc(FIELD_NAMES[c.field[k]] + ": " + (c.from[k] || "(blank)") + " to " +
+        (c.to[k] || "(blank)") + ", seen " + longDay(isoDay(c.seen[k]))) + "</li>";
+    }).join("");
+    return '<div class="history">' + parts.join("") +
+      (ks.length ? (parts.length ? ". " : "") + "Changes the nightly scrape recorded:" +
+        "<ul>" + list + "</ul>" : "") + "</div>";
+  }
+
   function showDetail(id) {
     picked = id;
     var el = $("detail"), t = typeCol[id];
@@ -2393,6 +2566,7 @@
       esc(vname[vendorIdx[id]]) + " · " + esc(meta.entities[entityCol[id]]) +
       " · " + esc(shortType(meta.typeGroups[t])) + "</div>" +
       factsLine(id) +
+      historyLine(id) +
       companyLine(id) +
       (hasDocuments(id)
         ? '<div class="docs" id="detail-docs">' + docCount[id] +
@@ -2985,7 +3159,7 @@
   function csvHead(linkKind) {
     return ["Document Number", "Type", "Type Code", "Vendor", "Amount",
             "Begin Date", "End Date", "Status", "Agency", "Documents",
-            LINK_HEAD[linkKind], "Data As Of"];
+            LINK_HEAD[linkKind], "Data As Of", "First Seen"];
   }
 
   // When the data was collected, as the state's timestamps say: the scrape
@@ -3031,7 +3205,7 @@
       buf.push("\n" + [docStr(id), meta.typeGroups[t], meta.types[t], vendors[vendorIdx[id]],
                        amount[id], fmtDate(begin[id]), fmtDate(end[id]),
                        meta.statuses[statusCol[id]], meta.entities[entityCol[id]],
-                       docCountCell(id), link(id), stamp].map(csvCell).join(","));
+                       docCountCell(id), link(id), stamp, seenCell(id)].map(csvCell).join(","));
       if (buf.length === 5000) { parts.push(buf.join("")); buf = []; }
     }
     parts.push(buf.join(""));
@@ -3175,7 +3349,8 @@
     // date as recorded.
     { td: 5, col: 6, name: "Ends", openEnded: true },
     { td: 6, col: 7, name: "Status" },
-    { td: 7, col: 8, name: "Agency" }
+    { td: 7, col: 8, name: "Agency" },
+    { td: 8, col: 12, name: "First seen" }
   ];
 
   // A cell's text without its annotations: anything marked data-extra, such
@@ -3438,7 +3613,7 @@
   // openPermalink() reads them first, and this never writes them.
 
   // Column name per sort key, so a link says sort=amount rather than sort=2.
-  var SORT_NAMES = ["doc", "vendor", "amount", "begins", "ends", "status", "agency", "type"];
+  var SORT_NAMES = ["doc", "vendor", "amount", "begins", "ends", "status", "agency", "type", "seen"];
   var DEFAULT_SORT = 2, DEFAULT_DIR = -1;
 
   // The controls as one plain object. Names rather than indices; "" for unset.
@@ -3525,7 +3700,8 @@
     var desc = params.get("desc");
     take("desc", desc, desc === "has" || desc === "none");
     var when = params.get("when");
-    take("when", when, WHEN.indexOf(when) >= 0);
+    take("when", when, WHEN.indexOf(when) >= 0 ||
+                       (firstSeen !== null && seenPlan(when, latestNight()) !== null));
     var sort = params.get("sort"), way = params.get("dir");
     if (sort !== null || way !== null) {
       var k = SORT_NAMES.indexOf(sort);
@@ -3551,6 +3727,7 @@
     syncEntityInput();
     $("y0").value = s.from;
     $("y1").value = s.through;
+    seenOption(s.when || "");
     $("when").value = s.when || "";
     $("min").value = s.min;
     $("max").value = s.max;
@@ -3631,7 +3808,9 @@
     ["type", "status", "entity", "baddates", "desc", "when"].forEach(function (id) {
       $(id).addEventListener("change", apply);
     });
-    $("when").title = "Counted from " + fmtDate(dataDay()) + ", the day this data is from";
+    $("when").title = "The state's dates are counted from " + fmtDate(dataDay()) +
+      ", the day this data is from" + (firstSeen && meta.changes.latest
+        ? "; new and changed from " + fmtDate(dayYmd(latestNight())) + ", the newest nightly scrape" : "");
     $("indesc").addEventListener("change", function () { setSearchDesc($("indesc").checked); });
     $("csv").addEventListener("click", exportPermalinks);
     $("csv-src").addEventListener("click", exportWithSources);
@@ -3747,6 +3926,9 @@
       vendorRanges: vendorRanges,
       markRanges: markRanges,
       whenRange: whenRange,
+      seenPlan: seenPlan,
+      isoDay: isoDay,
+      dayYmd: dayYmd,
       addDays: addDays,
       isOpenEnded: isOpenEnded,
       endShown: endShown,

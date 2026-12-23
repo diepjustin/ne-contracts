@@ -281,6 +281,7 @@ async function checkSearch(page) {
   console.log(`when: began90 leaves ${recent} of ${all} (address says when=${linked})`);
   if (recent === all) fail("began or ends", `"Began, last 90 days" left the count at ${all}`);
   if (linked !== "began90") fail("began or ends", `the address carries when=${linked}, not began90`);
+  await checkChanges(page, count);
   await page.click('thead th[data-k="3"]');
   await page.click("#reset");
   await page.waitForFunction(() => !/[?&](when|sort|agency)=/.test(location.search), null, { timeout: 5000 }).catch(() => {});
@@ -349,6 +350,47 @@ async function checkTotals(browser, base, name) {
   for (const e of errors) fail(`${name}: totals: page error`, e);
   for (const u of new Set(external)) fail(`${name}: totals: request off this server`, u);
   await context.close();
+}
+
+// What changed (Dec 2026): the When box's "new" and "amount changed" presets and the First
+// seen sort, on a build that carries firstseen.bin and changes.json. A build without them
+// offers neither, and this says so rather than failing.
+async function checkChanges(page, count) {
+  const offered = await page.$eval("#when-seen", (g) => !g.disabled);
+  if (!offered) {
+    console.log("changes: this build has no first-seen dates; the presets are not offered");
+    return;
+  }
+  const plan = await page.evaluate(() => {
+    const t = window.neContracts;
+    return [JSON.stringify(t.seenPlan("new7", t.isoDay("2026-12-23"))),
+            JSON.stringify(t.seenPlan("seen-2026-11-08", 0)), t.dayYmd(t.isoDay("2026-03-01"))];
+  });
+  const want = [JSON.stringify({ from: 20804, to: 20810, wantNew: true, wantAmt: false }),
+                JSON.stringify({ from: 20765, to: 20765, wantNew: true, wantAmt: true }), 20260301];
+  plan.forEach((got, i) => {
+    if (got !== want[i]) fail("changes", `seenPlan/dayYmd case ${i}: ${got}, not ${want[i]}`);
+  });
+  for (const preset of ["new7", "amt30"]) {
+    const was = await count();
+    await page.selectOption("#when", preset);
+    await page.waitForFunction((old) => document.getElementById("count").textContent.split(" of ")[0] !== old,
+      was, { timeout: 5000 }).catch(() => {});
+    const got = await count(), linked = new URL(page.url()).searchParams.get("when");
+    console.log(`changes: ${preset} leaves ${got} (address says when=${linked})`);
+    if (got === "0" || got === was) fail("changes", `${preset} left the count at ${got}`);
+    if (linked !== preset) fail("changes", `the address carries when=${linked}, not ${preset}`);
+  }
+  // Newest first by First seen: the top row carries a date, and no row below it a later one.
+  await page.selectOption("#when", "");
+  await page.click('thead th[data-k="8"]');
+  await page.click('thead th[data-k="8"]');
+  const dates = await page.$$eval("#rows tr[data-row] td.seen", (cells) => cells.map((c) => c.textContent));
+  const key = (d) => d ? d.slice(6) + d.slice(0, 2) + d.slice(3, 5) : "";
+  const sorted = dates.length > 0 && dates[0] !== "" &&
+    dates.every((d, i) => i === 0 || key(d) <= key(dates[i - 1]));
+  console.log(`changes: First seen, newest first, opens on ${dates[0] || "(blank)"}`);
+  if (!sorted) fail("changes", `First seen newest first drew ${JSON.stringify(dates.slice(0, 5))}`);
 }
 
 async function checkPage(browser, base, name) {

@@ -858,6 +858,8 @@ def main():
     meta["digests"][ne_format.DESC_DOC] = zlib.crc32(
         open(os.path.join(outdir, ne_format.DESC_DOC), "rb").read())
     write_ai_files(outdir, ai_summaries, ai_sources, ai_documents, n, meta)
+    write_change_files(outdir, columns, docs, vendor_names, detail_urls, types,
+                       {row: view_tokens[row] for row in ambiguous}, meta)
     write_search_index(outdir, descriptions, meta)
     write_vendor_groups(outdir, vendor_names, columns, meta)
     write_selftest(outdir, sources, columns["viewPresent"], n)
@@ -906,6 +908,51 @@ def main():
     print(f"document lists: {xdoc / 1e6:6.2f} MB raw in {ne_format.block_count(n):,} blocks "
           f"({meta['docMultiRows']:,} rows publish more than one)")
     print(f"written to    : {outdir}")
+
+
+def write_change_files(outdir, columns, docs, vendor_names, detail_urls, types, ambiguous, meta):
+    """firstseen.bin, changes.json and feed.xml: what is new and what changed (change_log.py).
+
+    Their own files rather than columns, like descsrc.bin: the page treats a build without
+    them as one that knows nothing about first-seen dates, and a failure here never stops
+    a build, because the rest of the page is right without them. meta.changes says what
+    the page can claim: the first night a date can mean "new", and the newest night.
+    """
+    sys.path.insert(0, os.path.join(ROOT, "scripts"))
+    import change_log  # noqa: E402
+
+    data_dir = os.path.join(ROOT, "data")
+    documents = DOCUMENTS_JSONL or os.path.join(data_dir, "documents.jsonl")
+    entries = change_log.load_change_entries(os.path.join(data_dir, "changes.jsonl"))
+    expired = [s == STATUSES.index("Expired") for s in columns["status"]]
+    firstseen, counts = change_log.first_seen(detail_urls, expired, documents, data_dir, entries)
+    changes, missed = change_log.join_changes(
+        entries, {url: row for row, url in enumerate(detail_urls)})
+    change_log.write_files(outdir, firstseen, changes)
+    nights = change_log.nights(firstseen, changes)
+
+    def row(i):
+        return (docs[i].decode(), vendor_names[columns["vendorIdx"][i]].decode("utf-8"),
+                ENTITIES[columns["entity"][i]], types[columns["type"][i]],
+                columns["amount"][i], ambiguous.get(i))
+    items = change_log.write_feed(os.path.join(outdir, change_log.FEED_XML),
+                                  firstseen, changes, row)
+    meta["changes"] = {
+        "firstNight": change_log.FIRST_NIGHT,
+        "latest": nights[0] if nights else "",
+        "dated": counts["dated"],
+        "alreadyEnded": counts["already ended"],
+        "logged": len(changes["row"]),
+    }
+    meta.setdefault("bytes", {})[change_log.CHANGES_JSON] = os.path.getsize(
+        os.path.join(outdir, change_log.CHANGES_JSON))
+    print(f"first seen    : {counts['dated']:,} rows dated after {change_log.FIRST_NIGHT}, "
+          f"{counts['already ended']:,} first found already ended, "
+          f"{counts['before the nightly']:,} already listed when the nightly began, "
+          f"{counts['never read']:,} never read")
+    print(f"changes       : {len(changes['row']):,} logged changes joined to rows"
+          + (f", {missed:,} about records this build does not publish" if missed else "")
+          + f"; feed.xml has {items} night(s)")
 
 
 def write_manifest(build_id):

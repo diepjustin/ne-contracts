@@ -256,3 +256,48 @@ def test_extract_text_requeues_a_failed_document_under_its_own_number(monkeypatc
                               retry_non_pdf=False, status=True)
     extract_text.run(args)
     assert capsys.readouterr().out.splitlines() == ["TOTAL=2", "DONE=1", "REMAINING=1"]
+
+
+# --- gemma3:12b, the notice rule and --redo (23 Dec 2026) ----------------------------------
+
+@pytest.mark.parametrize("text", ["Document Cancelled", "PO has been deleted.",
+                                  "Document Cancelled\n\nDocument Cancelled\n",
+                                  "  This purchase order was cancelled.  ", "CANCELLED DOCUMENT"])
+def test_a_whole_text_notice_is_one(text):
+    assert gas.is_notice(text)
+
+
+@pytest.mark.parametrize("text", ["", "Document Cancelled\nVendor: ACME SUPPLY 1,200.00",
+                                  "The contract for road salt was cancelled on 3/1/2026 and rebid.",
+                                  "Purchase order for printing services"])
+def test_anything_more_than_a_notice_is_not(text):
+    assert not gas.is_notice(text)
+
+
+def test_a_notice_is_recorded_unclear_without_asking_the_model(monkeypatch):
+    def model(text):
+        raise AssertionError("the model was called for a notice")
+    monkeypatch.setattr(gas, "summarize", model)
+    record = gas.summarize_one("t", "D-t", "PO has been deleted.")
+    assert record["unclear"] is True and record["model"] == gas.NOTICE_RULE
+    assert record["summary"] is None
+
+
+def test_redo_asks_again_only_where_the_newest_answer_is_another_models(summaries, monkeypatch, capsys):
+    src, out = summaries
+    src.write_text("".join(ocr_line(t, text="text " + t) for t in ("old", "new", "rule", "gave_up", "fresh")))
+    out.write_text("".join(json.dumps(r) + "\n" for r in (
+        {"tok": "old", "doc": "D", "model": "llama3.1:8b-instruct-q4_K_M", "summary": "Llama."},
+        {"tok": "new", "doc": "D", "model": gas.MODEL, "summary": "Gemma."},
+        {"tok": "rule", "doc": "D", "model": gas.NOTICE_RULE, "unclear": True, "summary": None},
+        {"tok": "gave_up", "doc": "D", "model": "llama3.1:8b-instruct-q4_K_M", "summary": "Llama."},
+        {"tok": "gave_up", "doc": "D", "error": "timed out", "attempts": 3})))
+    asked = []
+
+    def model(text):
+        asked.append(text)
+        return "Gemma's sentence."
+    monkeypatch.setattr(gas, "summarize", model)
+    monkeypatch.setattr(sys, "argv", ["generate_ai_summaries.py", "--redo"])
+    assert run_main(gas) == 0
+    assert sorted(asked) == ["text fresh", "text old"]

@@ -15,15 +15,27 @@ no network fetch, no re-OCR. That file's "text" field exists specifically so
 a pass like this one never has to re-run the (expensive) OCR step just to
 try a different question against the same transcript.
 
-Uses a local model via Ollama (llama3.1:8b-instruct-q4_K_M), not a paid API:
+Uses a local model via Ollama (gemma3:12b since Dec 2026), not a paid API:
     brew install ollama
-    ollama serve &
-    ollama pull llama3.1:8b-instruct-q4_K_M
+    OLLAMA_NUM_PARALLEL=1 ollama serve &
+    ollama pull gemma3:12b
 
-Benchmarked on this machine: sequential 4.0s/doc, 2 concurrent workers 1.37s/doc
-(2.9x), 4 and 6 workers no further gain -- the model itself is the ceiling
-past 2 concurrent requests, not Python or the network. Default workers is 4
-for a small safety margin over the measured plateau.
+Chosen on 23 Dec 2026 over llama3.1:8b-instruct-q4_K_M (Oct-Dec 2026), phi4,
+qwen3:8b/14b, gemma3:12b under MLX and Apple's on-device model, on 200 OCR'd
+documents scored blind: on the 156 that are not cancelled/deleted notices, 7
+summaries made a claim the text does not support, against Llama's 11, at 10.1 s a
+document. phi4 and qwen3:14b scored 5 at twice the time. Gemma fills most of the
+M2 Pro's 16 GB, so it runs one request at a time with a 4,096-token context: two
+at a time with the default context took 22.6 s a document and 94 of 200 requests
+ran past 20 s, one at a time none did.
+
+Cancelled and deleted notices (NOTICE below; about a fifth of all OCR texts) never
+reach the model. They are recorded unclear by rule: Llama summarized 40 of 44 of
+them in the same test, as "a cancelled document" at best.
+
+--redo re-summarizes documents whose newest summary came from another model, in
+slices (--hours), for scripts/run_summary_redo.sh. A redo appends; the newest
+record for a token is the one the build publishes, unclear included.
 
 Same append-only, skip-what's-done checkpoint shape as every other script
 in this pipeline, keyed on the OCR text's own token:
@@ -47,6 +59,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import sys
 import time
 import urllib.error
@@ -62,12 +75,30 @@ IN_JSONL = os.path.join(ROOT, "data", "ocr_pilot.jsonl")
 OUT_JSONL = os.path.join(ROOT, "data", "ai_summaries.jsonl")
 
 OLLAMA_URL = "http://localhost:11434/api/generate"
-MODEL = "llama3.1:8b-instruct-q4_K_M"
+MODEL = "gemma3:12b"
 
-# 2 workers already captures the measured 2.9x speedup; 4 and 6 did not
-# improve on it further in benchmarking, so this is a safety margin, not an
-# attempt to push past a ceiling the model itself already sets.
-DEFAULT_WORKERS = 4
+# One request at a time, matching OLLAMA_NUM_PARALLEL=1 in run_ocr_catchup.sh: on
+# 16 GB a second concurrent Gemma request swapped and doubled latency (23 Dec 2026).
+# More script-side workers than server slots only queue.
+DEFAULT_WORKERS = 1
+
+# Set explicitly: Ollama sizes its default context from the memory it finds. A
+# prompt at MAX_INPUT_CHARS averages about 820 tokens, so 4,096 leaves ample room
+# and keeps Gemma's KV cache small enough not to swap.
+NUM_CTX = 4096
+
+# What the rule records instead of a model name, so a page or a later pass can tell
+# "the notice rule said so" from "the model gave up".
+NOTICE_RULE = "rule:notice"
+
+# The whole text of a cancelled or deleted record, as the state's form prints it,
+# once or once a page. Matched against all of it: a real document that mentions a
+# cancellation somewhere is still summarized.
+NOTICE = re.compile(
+    r"(?:(?:this\s+)?(?:document|purchase\s+order|p\.?\s?o\.?|contract|record)\s*"
+    r"(?:has\s+been|was|is)?\s*(?:cancell?ed|deleted)"
+    r"|(?:cancell?ed|deleted)\s+(?:document|purchase\s+order|p\.?\s?o\.?|contract))[\s.!:-]*",
+    re.IGNORECASE)
 
 CHECKPOINT_EVERY = 20
 
@@ -128,13 +159,19 @@ def failed(record):
     return "error" in record
 
 
+def is_notice(text):
+    """True when the whole OCR text is a cancelled or deleted notice, nothing else."""
+    rest = NOTICE.sub(" ", text)
+    return bool(text.strip()) and not re.search(r"[A-Za-z0-9]", rest)
+
+
 def summarize(text):
     prompt = PROMPT_TEMPLATE.format(text=text[:MAX_INPUT_CHARS])
     payload = json.dumps({
         "model": MODEL,
         "prompt": prompt,
         "stream": False,
-        "options": {"temperature": 0.2, "num_predict": 100},
+        "options": {"temperature": 0.2, "num_predict": 100, "num_ctx": NUM_CTX},
     }).encode()
     req = urllib.request.Request(
         OLLAMA_URL, data=payload, headers={"Content-Type": "application/json"})
@@ -170,7 +207,10 @@ def load_source_texts():
     return texts
 
 
-def load_checkpoint():
+def load_checkpoint(latest=None):
+    """{tok: newest record}. Given a dict as `latest`, it is also filled with
+    {tok: newest record that is not an error}: what the build publishes, and what
+    --redo asks about."""
     store = {}
     if not os.path.exists(OUT_JSONL):
         return store
@@ -200,6 +240,8 @@ def load_checkpoint():
                   "record); skipping it.")
             continue
         store[tok] = rec
+        if latest is not None and not failed(rec):
+            latest[tok] = rec
     return store
 
 
@@ -223,6 +265,10 @@ def parse_shard(spec):
 
 
 def summarize_one(tok, doc, text):
+    if is_notice(text):
+        return {"tok": tok, "doc": doc, "model": NOTICE_RULE, "seconds": 0, "unclear": True,
+                "summary": None,
+                "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
     t0 = time.time()
     try:
         response = summarize(text)
@@ -247,6 +293,11 @@ def main():
                               f"benchmarked plateau is 2, this adds a small margin")
     parser.add_argument("--status", action="store_true",
                          help="print progress and exit -- no model calls")
+    parser.add_argument("--redo", action="store_true",
+                         help=f"also re-summarize documents whose newest summary is not from "
+                              f"{MODEL} (or the notice rule); see scripts/run_summary_redo.sh")
+    parser.add_argument("--hours", type=float, default=None,
+                         help="stop cleanly after this many hours (checked between chunks)")
     parser.add_argument("--shard", type=parse_shard, default=None, metavar="I/N",
                          help="only process the I-th of N stable hash-partitioned "
                               "shards (0 <= I < N) -- for splitting the backlog "
@@ -262,24 +313,37 @@ def main():
 
 def run(args):
     sources = load_source_texts()
-    checkpoint = load_checkpoint()
+    latest = {}
+    checkpoint = load_checkpoint(latest)
     if args.shard is not None:
         i, n = args.shard
         sources = {tok: v for tok, v in sources.items() if shard_of(tok, n) == i}
     todo = [tok for tok in sources if tok not in checkpoint]
     retries = ocr_io.retry_tokens(sources, checkpoint, failed)
     todo += retries
+    redo = []
+    if args.redo:
+        # A redo that errored is retried by retry_tokens above, up to its attempts;
+        # one past them is left on the old model rather than asked forever.
+        queued = set(todo)
+        redo = [tok for tok in sources
+                if tok in latest and tok not in queued
+                and latest[tok].get("model") not in (MODEL, NOTICE_RULE)
+                and not (failed(checkpoint[tok])
+                         and ocr_io.attempts(checkpoint[tok]) >= ocr_io.MAX_ATTEMPTS)]
+        todo += redo
 
     if args.status:
         shard_note = f" (shard {args.shard[0]}/{args.shard[1]})" if args.shard else ""
+        new = len(todo) - len(retries) - len(redo)
         print(f"TOTAL_OCR_TEXT={len(sources):,} documents{shard_note}")
-        print(f"DONE={len(sources) - len(todo) + len(retries):,}  REMAINING={len(todo) - len(retries):,}"
-              f"  RETRY={len(retries):,}")
+        print(f"DONE={len(sources) - new:,}  REMAINING={new:,}  RETRY={len(retries):,}"
+              + (f"  REDO={len(redo):,}" if args.redo else ""))
         return 0
 
     if todo and not ollama_available():
         print("ERROR: Ollama is not responding on localhost:11434. Start it with "
-              "`ollama serve` (and `ollama pull llama3.1:8b-instruct-q4_K_M` if the "
+              f"`ollama serve` (and `ollama pull {MODEL}` if the "
               "model isn't pulled yet). Nothing was written.", file=sys.stderr)
         sys.exit(1)
     if todo and not model_pulled():
@@ -287,18 +351,25 @@ def run(args):
               "Nothing was written.", file=sys.stderr)
         sys.exit(1)
 
-    print(f"{len(sources):,} documents have OCR text, {len(sources) - len(todo) + len(retries):,} "
-          f"already summarized, {len(todo) - len(retries):,} remaining"
+    new = len(todo) - len(retries) - len(redo)
+    print(f"{len(sources):,} documents have OCR text, {len(sources) - new:,} "
+          f"already summarized, {new:,} remaining"
           + (f", {len(retries):,} that failed before tried again" if retries else "")
+          + (f", {len(redo):,} to redo with {MODEL}" if redo else "")
           + f". Workers: {args.workers}.")
+    deadline = time.time() + args.hours * 3600 if args.hours else None
 
     start = time.time()
     processed = 0
+    done_toks = set()
     errors = 0
     unclear_count = 0
 
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
         for chunk_start in range(0, len(todo), CHECKPOINT_EVERY):
+            if deadline is not None and time.time() >= deadline:
+                print(f"\n{args.hours}h time limit reached -- stopping cleanly.")
+                break
             chunk = todo[chunk_start: chunk_start + CHECKPOINT_EVERY]
             futures = [pool.submit(summarize_one, tok, sources[tok][0], sources[tok][1])
                        for tok in chunk]
@@ -314,6 +385,8 @@ def run(args):
                 elif rec.get("unclear"):
                     unclear_count += 1
                 new_records.append(rec)
+                if rec.get("tok"):
+                    done_toks.add(rec["tok"])
 
             append_checkpoint(new_records)
             processed += len(new_records)
@@ -326,7 +399,7 @@ def run(args):
 
     print(f"\nFinished: {processed:,} documents processed this run "
           f"({errors:,} errors, {unclear_count:,} marked unclear).")
-    print(f"Cumulative total on disk: {len(checkpoint) + processed - len(retries):,} documents.")
+    print(f"Cumulative total on disk: {len(set(checkpoint) | done_toks):,} documents.")
 
     # Exit 0 meant nothing: a night where Ollama answered every request with an
     # error looked exactly like a good one to launchd and to the wrapper.

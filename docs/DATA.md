@@ -309,13 +309,19 @@ it held 109,173 documents, 105,460 of them with text. **OCR text never enters
 this page promises are verbatim, so it stays local until someone decides otherwise.
 
 **AI summaries.** `scripts/generate_ai_summaries.py` asks a local model (Ollama,
-`llama3.1:8b-instruct-q4_K_M`, temperature 0.2) for one sentence of at most 40 words about
-each OCR'd document, or the literal `UNCLEAR` when the text is too garbled. Only the first
-4,000 characters of the OCR text are sent. Records append to `data/ai_summaries.jsonl`;
+`gemma3:12b` since 23 Dec 2026, `llama3.1:8b-instruct-q4_K_M` before; temperature 0.2,
+one request at a time) for one sentence of at most 40 words about each OCR'd document, or
+the literal `UNCLEAR` when the text is too garbled. Only the first 4,000 characters of the
+OCR text are sent. A text that is nothing but a cancelled or deleted notice is recorded
+unclear without asking the model (`"model": "rule:notice"`). Records append to
+`data/ai_summaries.jsonl`, and the newest non-error record for a token is the one the build
+publishes, an unclear one included; `scripts/run_summary_redo.sh` re-summarizes the Llama
+records with Gemma in half-hour slices that keep out of the nightly's way. The `model`
+field says which model wrote each summary.
 `--shard I/N` splits the backlog across machines. Nothing checks a sentence afterwards.
 Neither job's dependencies are in `requirements.txt`: OCR's are pinned in
 `requirements-ocr.txt` (`ocrmac`, PyMuPDF, Pillow and PyObjC, at the versions the Mac
-runs), and the summaries need Ollama with `ollama pull llama3.1:8b-instruct-q4_K_M`.
+runs), and the summaries need Ollama with `ollama pull gemma3:12b`.
 Summary records written since 23 Oct 2026 carry `generated_at`; older ones have no date.
 
 Where a summary goes:

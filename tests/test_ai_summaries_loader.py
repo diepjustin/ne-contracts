@@ -189,3 +189,27 @@ def test_what_it_loads_survives_the_writer_and_the_verifier(monkeypatch, tmp_pat
     build_site.verify_ai_summaries(str(out), summaries, len(TOKENS), documents)
     assert meta["aiFormatVersion"] == ne_format.AI_FORMAT_VERSION
     assert set(meta["digests"]) == {ne_format.AI_SRC, ne_format.AI_DOC}
+
+
+# --- the Dec 2026 redo: the newest answer for a token is the one published ------------
+
+def test_a_newer_summary_of_the_same_document_replaces_the_older(monkeypatch, tmp_path):
+    summaries, sources, _ = load(monkeypatch, tmp_path, [
+        j(rec("tokA", summary="Llama's.")), j(rec("tokA", model="gemma3:12b", summary="Gemma's."))])
+    assert summaries == {0: b"Gemma's."}
+    assert sources == {0: build_site.AI_MODELS.index("gemma3:12b")}
+
+
+def test_a_newer_unclear_answer_withdraws_the_older_summary(monkeypatch, tmp_path):
+    """The notice rule and Gemma both append over Llama. Before, an unclear line was
+    skipped and the older summary of a cancelled notice stayed on the page."""
+    summaries, _, _ = load(monkeypatch, tmp_path, [
+        j(rec("tokA", summary="A cancelled purchase order for supplies.")),
+        j(rec("tokA", model="rule:notice", summary=None, unclear=True))])
+    assert summaries == {}
+
+
+def test_a_newer_error_never_hides_a_summary(monkeypatch, tmp_path):
+    summaries, _, _ = load(monkeypatch, tmp_path, [
+        j(rec("tokA", summary="Kept.")), j({"tok": "tokA", "doc": "D", "error": "timed out"})])
+    assert summaries == {0: b"Kept."}

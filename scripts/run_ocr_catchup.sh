@@ -326,18 +326,18 @@ start_ollama() {
         echo "ollama is already up"
         return 0
     fi
-    # -np 2 (2 parallel generation slots) is a measured choice, not a default:
-    # benchmarked at 3.0s/doc against 4.0s/doc serialized (-np 1), a real but
-    # modest 25% gain -- this Mac only has 16GB RAM and the model alone holds
-    # ~6GB of it, so pushing parallelism further risks swapping rather than
-    # buying more throughput. --workers 2 on the script side matches it; more
-    # script-side concurrency than server-side slots just queues.
+    # One generation slot. With llama3.1:8b two were a measured 25% gain; gemma3:12b
+    # (Dec 2026) fills most of this Mac's 16 GB, and a second concurrent request
+    # swapped: 22.6 s a document against 10.1 s one at a time, 23 Dec 2026. --workers 1
+    # on the script side matches it; more script-side concurrency only queues. An
+    # Ollama someone else started (run_summary_redo.sh starts it the same way) is used
+    # as it is.
     #
     # 9>&- keeps the lock's fd out of the server: it outlives this run, and
     # holding that fd open would leave every later run finding the lock taken.
     # The log is appended to, never truncated.
-    echo "starting ollama serve (OLLAMA_NUM_PARALLEL=2)..."
-    OLLAMA_NUM_PARALLEL=2 nohup ollama serve >> logs/ollama_serve.log 2>&1 9>&- &
+    echo "starting ollama serve (OLLAMA_NUM_PARALLEL=1)..."
+    OLLAMA_NUM_PARALLEL=1 nohup ollama serve >> logs/ollama_serve.log 2>&1 9>&- &
     disown
     # A cold start can take longer than the five seconds this used to sleep;
     # ask it instead, for up to a minute.
@@ -401,7 +401,7 @@ run_step ocr $CAFF "$PY" scripts/ocr_pilot.py --engines vision --sample 999999 -
 NEW_OCR=$(( $(line_count data/ocr_pilot.jsonl) - OCR_BEFORE ))
 
 run_step ollama start_ollama
-run_step summaries $CAFF "$PY" scripts/generate_ai_summaries.py --workers 2
+run_step summaries $CAFF "$PY" scripts/generate_ai_summaries.py --workers 1
 SUMMARIES_CODE=$LAST_CODE
 NEW_SUMMARIES=$(( $(line_count data/ai_summaries.jsonl) - SUMMARIES_BEFORE ))
 

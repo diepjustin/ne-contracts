@@ -240,3 +240,74 @@ def test_the_scanned_list_streams_doc_text_and_keeps_the_newest_entry(tmp_path):
     found = ocr_pilot.scanned_documents(str(path))
     assert list(found) == ["a", "b", "c"]
     assert [v for v in found.values() if v] == [("C", "c", 5)]
+
+
+def test_extract_text_requeues_a_failed_document_under_its_own_number(monkeypatch, capsys):
+    """The retry path looked the document number up by token in a dict keyed by number,
+    so the first failed document it found raised KeyError: the 23 Dec 2026 night ran the
+    Dec 6 code for the first time and extract_text exited 1 having done nothing."""
+    import argparse
+    targets = [("80-2-1555", "tokA"), ("80-2-1468", "tokB")]
+    monkeypatch.setattr(extract_text, "load_targets", lambda group=None, entities=None: ("base", targets))
+    monkeypatch.setattr(extract_text, "entity_filter", lambda which: None)
+    monkeypatch.setattr(extract_text, "load_checkpoint",
+                        lambda: {"tokA": {"status": "text"}, "tokB": {"status": "error", "detail": "timeout"}})
+    args = argparse.Namespace(extras=False, group=None, entities="all", retry_errors=False,
+                              retry_non_pdf=False, status=True)
+    extract_text.run(args)
+    assert capsys.readouterr().out.splitlines() == ["TOTAL=2", "DONE=1", "REMAINING=1"]
+
+
+# --- gemma3:12b, the notice rule and --redo (23 Dec 2026) ----------------------------------
+
+@pytest.mark.parametrize("text", ["Document Cancelled", "PO has been deleted.",
+                                  "Document Cancelled\n\nDocument Cancelled\n",
+                                  "  This purchase order was cancelled.  ", "CANCELLED DOCUMENT"])
+def test_a_whole_text_notice_is_one(text):
+    assert gas.is_notice(text)
+
+
+@pytest.mark.parametrize("text", ["", "Document Cancelled\nVendor: ACME SUPPLY 1,200.00",
+                                  "The contract for road salt was cancelled on 3/1/2026 and rebid.",
+                                  "Purchase order for printing services"])
+def test_anything_more_than_a_notice_is_not(text):
+    assert not gas.is_notice(text)
+
+
+def test_a_notice_is_recorded_unclear_without_asking_the_model(monkeypatch):
+    def model(text):
+        raise AssertionError("the model was called for a notice")
+    monkeypatch.setattr(gas, "summarize", model)
+    record = gas.summarize_one("t", "D-t", "PO has been deleted.")
+    assert record["unclear"] is True and record["model"] == gas.NOTICE_RULE
+    assert record["summary"] is None
+
+
+def test_redo_asks_again_only_where_the_newest_answer_is_another_models(summaries, monkeypatch, capsys):
+    src, out = summaries
+    src.write_text("".join(ocr_line(t, text="text " + t) for t in ("old", "new", "rule", "gave_up", "fresh")))
+    out.write_text("".join(json.dumps(r) + "\n" for r in (
+        {"tok": "old", "doc": "D", "model": "llama3.1:8b-instruct-q4_K_M", "summary": "Llama."},
+        {"tok": "new", "doc": "D", "model": gas.MODEL, "summary": "Gemma."},
+        {"tok": "rule", "doc": "D", "model": gas.NOTICE_RULE, "unclear": True, "summary": None},
+        {"tok": "gave_up", "doc": "D", "model": "llama3.1:8b-instruct-q4_K_M", "summary": "Llama."},
+        {"tok": "gave_up", "doc": "D", "error": "timed out", "attempts": 3})))
+    asked = []
+
+    def model(text):
+        asked.append(text)
+        return "Gemma's sentence."
+    monkeypatch.setattr(gas, "summarize", model)
+    monkeypatch.setattr(sys, "argv", ["generate_ai_summaries.py", "--redo"])
+    assert run_main(gas) == 0
+    assert sorted(asked) == ["text fresh", "text old"]
+
+
+def test_redo_status_says_how_many_the_rule_answers(summaries, monkeypatch, capsys):
+    src, out = summaries
+    src.write_text(ocr_line("a", text="Document Cancelled") + ocr_line("b", text="A real contract."))
+    out.write_text("".join(json.dumps({"tok": t, "doc": "D", "model": "llama3.1:8b-instruct-q4_K_M",
+                                       "summary": "Llama."}) + "\n" for t in ("a", "b")))
+    monkeypatch.setattr(sys, "argv", ["generate_ai_summaries.py", "--redo", "--status"])
+    assert run_main(gas) == 0
+    assert "REDO_BY_RULE=1  REDO_BY_MODEL=1" in capsys.readouterr().out

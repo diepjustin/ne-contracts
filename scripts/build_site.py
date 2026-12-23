@@ -60,7 +60,6 @@ SCRAPE_META = os.path.join(ROOT, "data", "scrape_meta.json")
 SCOPE_JSONL = os.path.join(ROOT, "data", "scope.jsonl")
 AI_SUMMARIES_JSONL = os.path.join(ROOT, "data", "ai_summaries.jsonl")
 OUT_DIR = ROOT
-OUT_JSON = os.path.join(OUT_DIR, "data.json")
 
 DETAIL_BASE = "https://statecontracts.nebraska.gov/Search/SearchDocuments"
 VIEW_BASE = "https://statecontracts.nebraska.gov/Search/ViewDocument?D="
@@ -1333,7 +1332,9 @@ def add_source_meta(meta, desc_sources):
 # every row here is the model's guess, never verified against the source
 # document, which is the whole reason it ships under a disclosure rather than
 # folded into descriptions. See scripts/generate_ai_summaries.py.
-AI_MODELS = ("", "llama3.1:8b-instruct-q4_K_M")
+# Append only: the position is the code aisrc.bin stores. gemma3:12b from 23 Dec 2026
+# (see generate_ai_summaries.py); Llama's summaries stay published until redone.
+AI_MODELS = ("", "llama3.1:8b-instruct-q4_K_M", "gemma3:12b")
 AI_MODEL_CODE = {name: i for i, name in enumerate(AI_MODELS) if name}
 
 
@@ -1673,11 +1674,12 @@ def load_ai_summaries(view_tokens, row_documents=None):
     with open(AI_SUMMARIES_JSONL, "rb") as f:
         blobs = f.read().split(b"\n")
     last = max((n for n, blob in enumerate(blobs, 1) if blob.strip()), default=0)
+    records = []
     for number, blob in enumerate(blobs, 1):
         if not blob.strip():
             continue
         try:
-            record = json.loads(blob.decode("utf-8"))
+            records.append(json.loads(blob.decode("utf-8")))
         except (UnicodeDecodeError, json.JSONDecodeError) as e:
             problem = e.msg if isinstance(e, json.JSONDecodeError) else f"not UTF-8: {e.reason}"
             # The asset is cut from a file a job appends to, so it can be taken
@@ -1689,6 +1691,17 @@ def load_ai_summaries(view_tokens, row_documents=None):
             print(f"note: {AI_SUMMARIES_JSONL} ends mid-write; ignoring its last line "
                   f"(line {number})")
             break
+    # A token's newest answer is the one that counts, unclear included: the Dec 2026
+    # redo with gemma3:12b, and the notice rule, append over Llama's records, and an
+    # older summary must not stand in once a newer pass has said the text is a
+    # cancelled notice or unreadable. An error is no answer, so it never hides one.
+    newest = {}
+    for index, record in enumerate(records):
+        if "error" not in record and record.get("tok"):
+            newest[record["tok"]] = index
+    for index, record in enumerate(records):
+        if record.get("tok") in newest and newest[record["tok"]] != index:
+            continue
         if record.get("unclear") or not record.get("summary"):
             skipped += 1
             continue

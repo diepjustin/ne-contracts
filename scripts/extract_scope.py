@@ -803,12 +803,21 @@ def main():
             if clipped:
                 text = unclip(text)
             result = describe(text)
+            cut_line_only = False
+            if result is None and clipped:
+                # The only description sat on the partial last line. Dropping it lost 18
+                # published descriptions on 23 Dec 2026 (courts programming and Project
+                # AWARE contracts), and publish_scope.sh rightly refused a file that loses
+                # any. Kept as the state's words up to the cut, marked partial like any
+                # other description that runs into it.
+                result = describe(data["text"])
+                cut_line_only = result is not None
             if result is None:
                 found["no description found"] += 1
                 continue
 
             source, description, items = result
-            partial = clipped and runs_to_the_cut(description, text)
+            partial = clipped and (cut_line_only or runs_to_the_cut(description, text))
             if len(description) > MAX_DESCRIPTION:
                 description = description[:MAX_DESCRIPTION]
                 items = []

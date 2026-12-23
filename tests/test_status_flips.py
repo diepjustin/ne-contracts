@@ -400,8 +400,6 @@ def test_progress_from_yesterday_is_ignored(tmp_path):
 
 
 def test_progress_dated_today_is_resumed(tmp_path):
-    import datetime
-
     path = tmp_path / "progress.json"
     _progress(path, _tonight(), {CAMPUS})
     assert scrape.load_daily_progress(str(path)) == {CAMPUS}
@@ -439,7 +437,6 @@ def test_todays_progress_makes_a_retry_skip_the_entities_already_done(monkeypatc
     """And the other half: a same-day retry must not re-scan what already
     finished. CHADRON is marked done tonight, so its missing record is not
     flipped by this run even though the search no longer lists it."""
-    import datetime
 
     (tmp_path / "data").mkdir()
     _progress(tmp_path / "data" / "contract_daily_progress.json", _tonight(), {CAMPUS})

@@ -184,6 +184,14 @@ const WHEN_CASES = [
   ["began365", 20261109, null],
 ];
 
+// [typed, the other words it finds whole]: plurals find singulars and -y finds -ies.
+// Each empty list is a word that only looks plural, or is too short to tell.
+const TERM_CASES = [
+  ["tasers", ["taser"]], ["batteries", ["battery"]], ["battery", ["batteries"]],
+  ["boxes", ["box"]], ["churches", ["church"]], ["bridges", ["bridge"]],
+  ["news", []], ["cars", []], ["glass", []], ["status", []], ["key", []],
+];
+
 // [typed, bound]: null where the box's value is not a whole number this can read.
 const AMOUNT_CASES = [
   ["50000", 50000], ["$50,000", 50000], ["1e6", 1000000], ["2.5E3", 2500],
@@ -196,10 +204,10 @@ const END_CASES = [
 ];
 
 async function checkSearch(page) {
-  const wrong = await page.evaluate(([vendors, marks, agencies, whens, amounts, ends]) => {
+  const wrong = await page.evaluate(([vendors, marks, agencies, whens, amounts, ends, terms]) => {
     const t = window.neContracts, out = [];
     for (const name of ["vendorPlan", "vendorRanges", "markRanges", "agencyMatch", "whenRange",
-                        "amountBound", "endShown"]) {
+                        "amountBound", "endShown", "termForms"]) {
       if (!t || typeof t[name] !== "function") return [`window.neContracts.${name} is not there`];
     }
     for (const [typed, name, want] of vendors) {
@@ -226,11 +234,15 @@ async function checkSearch(page) {
       const got = t.endShown(raw, expired);
       if (got !== want) out.push(`end ${raw} (${expired ? "Expired" : "Active"}) shows "${got}", not "${want}"`);
     }
+    for (const [typed, want] of terms) {
+      const got = JSON.stringify(t.termForms(typed));
+      if (got !== JSON.stringify(want)) out.push(`"${typed}" also finds ${got}, not ${JSON.stringify(want)}`);
+    }
     return out;
-  }, [VENDOR_CASES, MARK_CASES, AGENCY_CASES, WHEN_CASES, AMOUNT_CASES, END_CASES]);
+  }, [VENDOR_CASES, MARK_CASES, AGENCY_CASES, WHEN_CASES, AMOUNT_CASES, END_CASES, TERM_CASES]);
   for (const w of wrong) fail("search matching", w);
   console.log(`search: ${VENDOR_CASES.length + MARK_CASES.length + AGENCY_CASES.length + WHEN_CASES.length +
-    AMOUNT_CASES.length + END_CASES.length} ` +
+    AMOUNT_CASES.length + END_CASES.length + TERM_CASES.length} ` +
     `known answers, ${wrong.length} wrong`);
 
   // The same thing through the page: the functions being right is no use if the filter
@@ -258,6 +270,7 @@ async function checkSearch(page) {
     }
   }
   await page.fill("#q", "");
+  await checkTextSearch(page, search, count);
 
   const hasRoads = await page.$$eval("#entity option", (os) => os.some((o) => o.textContent === "Roads, Department of"));
   if (hasRoads) {
@@ -289,6 +302,66 @@ async function checkSearch(page) {
   for (const key of ["when", "sort", "agency"]) {
     if (left.has(key)) fail("reset", `Reset left ${key}=${left.get(key)} in the address`);
   }
+}
+
+// Vendor and topic words together, and the AI-summary box. Only where the build
+// carries the text: CI's weekly rebuild has no descriptions. The counts are the
+// state's data, so what must hold is relative: a plural finds at least what its
+// singular does, and every row found only through a summary says so.
+async function checkTextSearch(page, search, count) {
+  const has = await page.evaluate(() => ({
+    desc: document.body.classList.contains("has-descriptions"),
+    ai: !document.getElementById("inai-field").hidden,
+  }));
+  if (!has.desc) {
+    console.log("text search: this build has no descriptions to search");
+    return;
+  }
+  const tick = async (box) => {
+    await page.check(box);
+    await page.waitForFunction((b) => !document.getElementById(b).parentNode.classList.contains("busy"),
+      box.slice(1), { timeout: LOAD_MS }).catch(() => {});
+  };
+  const number = async () => +(await count()).replace(/\D/g, "");
+  await tick("#indesc");
+  const pair = await search("kiewit bridge");
+  const pairs = await number();
+  console.log(`text search: "kiewit bridge" with descriptions: ${pairs} record(s)`);
+  if (!pairs) fail("text search", `"kiewit bridge" found nothing with descriptions ticked`);
+  else if (!pair.every((r) => r.marked)) fail("text search", `"kiewit bridge" drew a row with no vendor word marked`);
+  await search("taser");
+  const one = await number();
+  await search("tasers");
+  const many = await number();
+  console.log(`text search: "taser" ${one}, "tasers" ${many}`);
+  // Not many >= one: "taser" also finds the vendor TASER INTERNATIONAL by its name,
+  // which "tasers" does not. What the plural must do is find the singular's text.
+  if (one && !many) fail("text search", `"tasers" found nothing, though "taser" found ${one}`);
+
+  if (!has.ai) {
+    console.log("text search: this build has no AI summary index");
+  } else {
+    const before = await number();
+    await tick("#inai");
+    await page.waitForFunction((old) => +document.getElementById("count").textContent.split(" of ")[0]
+      .replace(/\D/g, "") !== old, before, { timeout: 5000 }).catch(() => {});
+    const after = await number();
+    const marks = await page.$$eval("#rows tr[data-row] .aimatch", (m) => m.length);
+    const note = await page.$eval("#count", (e) => (/([\d,]+) found only in AI summaries/.exec(e.textContent) || [])[1] || "0");
+    console.log(`text search: "tasers" with AI summaries: ${after} record(s), ${note} only through one, ${marks} marked on screen`);
+    if (after < before) fail("text search", `ticking AI summaries took "tasers" from ${before} to ${after}`);
+    if (+note.replace(/,/g, "") !== after - before) {
+      fail("text search", `${after - before} rows were added by AI summaries but the count says ${note}`);
+    }
+    // The table draws only the rows on screen, so an AI row further down carries its
+    // mark unseen; but no row may carry one the count does not account for.
+    if (marks > after - before) fail("text search", `${marks} rows marked AI, but only ${after - before} were found through one`);
+    const linked = new URL(page.url()).searchParams.get("inai");
+    if (linked !== "1") fail("text search", `the address carries inai=${linked}, not 1`);
+    await page.uncheck("#inai");
+  }
+  await page.uncheck("#indesc");
+  await page.fill("#q", "");
 }
 
 // The page's own totals against the page's own records: the same rows, added two ways.

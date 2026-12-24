@@ -2,24 +2,23 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-30DNGItkwCLHo0I7omV1oOAD7Jc0myUerwSM8B38pKY='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-WDDhnK01rk5giJ9UNCmaTidF2zjq/7Ey+X+3E7ryx/c='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Nebraska State Contracts &amp; Purchase Orders</title>
 <link rel="alternate" type="application/rss+xml" title="What changed: new records and amounts" href="feed.xml">
 <meta name="description" content="Searchable database of Nebraska state agency and university contracts and purchase orders from the Nebraska State Contracts Database.">
 <style>
   :root {
-    --canvas: #f2f2ef; --bg: #ffffff; --panel: #f5f6f8; --border: #e1e4ea; --text: #14181d;
-    /* #d00000 until Dec 2026: a fire-engine red on every link, pill and button
-       was much of why the page read as busy. This deeper red keeps the hue
-       (8.1:1 on white, was 5.9:1) and stops shouting. */
-    --muted: #5d6570; --accent: #a3161c; --accent-soft: #fbeeee;
-    --row-alt: #fafbfc; --shadow: 0 1px 2px rgba(20,24,29,.06), 0 6px 14px rgba(20,24,29,.08);
-    /* #0a7d3f until Oct 2026: 4.33:1 on the detail panel and 4.11:1 on the open row,
-       where the pill's own tint sits over theirs. This is 4.7:1 at worst. */
-    --active: #087238; --active-bg: #08723814; --active-border: #0872384d;
+    --bg: #ffffff; --panel: #f3f6f8; --border: #d5dbe1; --line: #e6eaee; --field: #8493a1;
+    --text: #16212b; --muted: #51606e;
+    /* Blue since the Dec 2026 side-rail layout (7.6:1 on white). It was a red,
+       first #d00000 and then #a3161c, on every link, pill and button, and red
+       on a list of public spending reads as an alarm about the record. */
+    --accent: #1c5588; --accent-soft: #e3edf6; --on-accent: #ffffff;
+    --shadow: 0 1px 2px rgba(20,24,29,.08), 0 8px 24px rgba(20,24,29,.16);
+    --active: #1a6b41;
     /* Deliberately not --accent: that color already means "the state's/site's
-       own emphasis" (links, focus rings, status pills), and an AI-generated
+       own emphasis" (links, focus rings, the open row), and an AI-generated
        summary is a different kind of claim that must never blend into it. */
     --ai-accent: #6d28d9; --ai-accent-soft: #f3ecfd;
     /* A value the state published that cannot be right as it stands: a
@@ -27,26 +26,25 @@
        reads as "look twice" rather than as the accent's "this is a link". */
     --warn: #8a4b00; --warn-soft: #fff4e0;
     --mark: #fff1b8;
-    /* The totals chart's one series: a blue nowhere else on the page, so a bar
-       is never read as a link (--accent) or a warning (--warn). */
-    --bar: #3d6aa8;
-    --radius: 10px;
-    --scroll-thumb: #c9cdd4; --scroll-track: transparent;
+    /* The totals chart's one series: a grey-blue nowhere else on the page, so a
+       bar is never read as a link (--accent) or a warning (--warn). */
+    --bar: #6b7f92;
+    --scroll-thumb: #b9c2cb; --scroll-track: transparent;
     --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-    --serif: ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
     --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --canvas: #0b0c0e; --bg: #16191c; --panel: #1c2025; --border: #2c323a; --text: #e6e9ed;
-      --muted: #949dab; --accent: #ff6b6b; --accent-soft: #2a1c1d;
-      --row-alt: #181c20; --shadow: 0 1px 2px rgba(0,0,0,.5), 0 6px 14px rgba(0,0,0,.42);
-      --active: #3ecf82; --active-bg: #123420; --active-border: #235c39;
+      --bg: #14181c; --panel: #1b2126; --border: #323b44; --line: #262e35; --field: #6f7e8c;
+      --text: #e6eaee; --muted: #9dabb8;
+      --accent: #86bdec; --accent-soft: #1d3042; --on-accent: #0d1a26;
+      --shadow: 0 1px 2px rgba(0,0,0,.5), 0 8px 24px rgba(0,0,0,.5);
+      --active: #4fcf8b;
       --ai-accent: #c4b5fd; --ai-accent-soft: #241c33;
       --warn: #f5b55c; --warn-soft: #2b2112;
-      --mark: #3a3000;
-      --bar: #7ea6dc;
-      --scroll-thumb: #3a4048; --scroll-track: transparent;
+      --mark: #4a3d00;
+      --bar: #8b9dae;
+      --scroll-thumb: #46515b;
     }
   }
   * { box-sizing: border-box; }
@@ -58,410 +56,331 @@
   /* Themed rather than left to the browser default -- the same reasoning as
      tabular-nums on the amount column: the parts of the page nobody
      hand-drew still carry the design. */
-  ::selection { background: var(--accent); color: #fff; }
+  ::selection { background: var(--accent); color: var(--on-accent); }
   * { scrollbar-color: var(--scroll-thumb) var(--scroll-track); scrollbar-width: thin; }
-  ::-webkit-scrollbar { width: 10px; height: 10px; }
-  ::-webkit-scrollbar-track { background: var(--scroll-track); }
-  ::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 6px; border: 2px solid var(--bg); }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   /* Off-screen until it has focus, as the first Tab stop on the page. */
   .skip {
-    position: absolute; left: 20px; top: -48px; z-index: 10; padding: 6px 12px;
+    position: absolute; left: 20px; top: -48px; z-index: 30; padding: 6px 12px;
     background: var(--bg); color: var(--accent); border: 1px solid var(--accent);
     border-radius: 6px; font-weight: 600;
   }
   .skip:focus { top: 8px; }
-  /* Focused only as the skip link's target, never by Tab: no ring around the whole tool. */
-  main:focus { outline: none; }
-  /* One white surface, Dec 2026. The header and the filter bar were two
-     floating cards with shadows on a grey canvas, and the frames added to the
-     noise without separating anything a rule line could not. */
-  body {
-    margin: 0; background: var(--bg); color: var(--text);
-    font: 15px/1.5 var(--sans);
+  /* For a screen reader only: the column names, which the two-line rows do not show. */
+  .vh {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+    white-space: nowrap;
   }
-  header { padding: 20px 24px 6px; background: var(--bg); }
-  .head-row {
-    display: flex; align-items: flex-start; justify-content: space-between;
-    gap: 10px 24px; flex-wrap: wrap;
-  }
-  h1 { margin: 0 0 6px; font: 600 25px/1.25 var(--serif); letter-spacing: -.01em; }
-  .sub { color: var(--muted); font-size: 13.5px; }
-  /* Three short paragraphs rather than one run-on line. Bounded so the text
-     stays readable on a wide monitor, where the table wants every pixel but
-     prose does not. */
-  .sub p { margin: 0 0 4px; max-width: 82ch; }
-  .sub p:last-child { margin-bottom: 0; }
-  /* The lede stays visible; the rest of the explainer is one click away so a
-     returning reader -- who has already read it -- lands straight on the
-     controls instead of scrolling past three paragraphs every time. */
-  .sub details { margin-top: 2px; }
-  .sub details[open] summary { margin-bottom: 8px; }
-  .sub details p { max-width: 82ch; }
-  .sub summary {
-    cursor: pointer; color: var(--muted); font-size: 12.5px; font-weight: 600;
-    list-style: none; display: inline-flex; align-items: center; gap: 5px;
-  }
-  .sub summary::-webkit-details-marker { display: none; }
-  .sub summary::before {
-    content: ""; width: 6px; height: 6px; flex-shrink: 0;
-    border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor;
-    transform: rotate(-45deg); transition: transform .15s;
-  }
-  .sub details[open] summary::before { transform: rotate(45deg); }
-  .sub summary:hover { color: var(--accent); }
-  .gap-note {
-    margin-top: 14px; padding: 9px 12px; border-radius: 6px; font-size: 12.5px;
-    line-height: 1.5; color: var(--text);
-    background: var(--accent-soft); border: 1px solid var(--accent);
-  }
-  .gap-note b { font-weight: 600; }
-  .sub a { color: inherit; }
-  .updated {
-    color: var(--muted); font-size: 13px; text-align: right; flex-shrink: 0; padding-top: 6px;
-  }
-  .updated b { margin-left: 4px; color: var(--text); font-weight: 600; white-space: nowrap; }
-  @media (max-width: 640px) {
-    .updated, .updated b { text-align: left; }
-  }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 var(--sans); }
+  a { color: var(--accent); }
 
-  .controls {
-    display: flex; flex-wrap: wrap; gap: 12px 0; align-items: flex-end;
-    padding: 10px 24px 14px; background: var(--bg);
-    position: sticky; top: 0; z-index: 5;
+  /* The frame (Dec 2026, "the site is very busy"): filters in a rail on the
+     left, the records in the middle, the open record -- or the explainer --
+     in a pane on the right, and the credit along the bottom. It fills the
+     window and each part scrolls on its own, so opening a record no longer
+     moves the list.
+
+     The heights are the stylesheet's to work out. A script used to measure
+     everything above and below the table and set its height, and every new
+     line in the header broke it until it was measured again. */
+  .app { height: 100vh; display: flex; flex-direction: column; }
+  header {
+    flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 4px 20px; padding: 13px 20px; border-bottom: 1px solid var(--border);
   }
-  /* Sticky only where it fits under itself. The bar wraps as the window
-     narrows -- 166px tall at 1366 wide, 242 at 1024, 318 at 768, 391 just
-     past 720 and 596-732 on a phone -- and fitScroller holds the table at
-     MIN_TABLE_H (220px) and lets the page scroll once there is no room for
-     more. Pinned, the bar rode that scroll down and covered the table: at
-     375x667, 390x664 and 320x568 not one pixel of it could be scrolled into
-     view, 60px at 844x390, and a row given focus (Tab, at 375x667) landed
-     underneath. It fits when the viewport is at least 12 + bar + 220px tall:
-     900px for an upright phone 375 wide, which almost none has once the
-     browser's own bars are counted, and ~623px in the worst band above 720.
-     700 rather than that leaves a row of wrap for fonts wider than the macOS
-     ones this was measured with. The cost: any window 700px tall or less
-     inside the browser -- a 1366x768 or 1280x720 screen, a window that isn't
-     maximized -- loses the pinned bar, even where the bar would have fit.
-     Little is lost: at 1366x657 the bar only stuck after 210px of page
-     scroll, which the page only has once a row's document list is open, and
-     a static bar can never cover the table.
-     (Nov 2026: "Began or ends" made the bar one row taller on a phone and no
-     taller above 720px, where it was measured before and after.) */
-  @media (max-width: 720px), (max-height: 700px) {
-    .controls { position: static; }
+  h1 { margin: 0; font-size: 19px; line-height: 1.3; font-weight: 700; letter-spacing: -.01em; }
+  h2 { margin: 0; font-size: 16px; line-height: 1.3; font-weight: 700; }
+  h3 { margin: 0 0 4px; font-size: 13px; font-weight: 600; }
+  .head-side { display: flex; flex-wrap: wrap; gap: 2px 20px; color: var(--muted); font-size: 13px; }
+  .updated b { margin-left: 4px; font-weight: 400; white-space: nowrap; }
+  .gap-note {
+    flex: 1 0 100%; padding: 7px 12px; border-radius: 6px; font-size: 12.5px;
+    background: var(--warn-soft); border-left: 3px solid var(--warn);
   }
-  /* Thirteen controls in one flat row wrapped as a wall, one at a time, on
-     anything narrower than a wide desktop. Grouped by what they do, a group
-     wraps as a unit and a divider marks where one kind of control ends and
-     the next begins -- functional, not decorative, so it survives the
-     "colored border" rule below by not being colored. */
-  /* Dec 2026: the divider lines between groups are gone with the groups that
-     moved under More filters; the gap alone now tells the search from the rest. */
-  .control-group {
-    display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; padding: 0 20px 0 0;
+  /* Text that acts: looks like the links beside it. */
+  .linkish {
+    all: unset; cursor: pointer; color: var(--accent); text-decoration: underline;
+    text-underline-offset: 2px;
   }
-  .filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
-  .field { display: flex; flex-direction: column; gap: 4px; }
-  /* Sentence case, not small capitals: thirteen spaced-out uppercase labels
-     were the loudest thing on the page and the least read. */
-  .field label { font-size: 12.5px; color: var(--muted); font-weight: 600; }
-  .search-group .checks { min-height: 38px; }
-  #q { width: 420px; }
-  /* "Also search" beside its boxes, in the input's height, not a label row of its own. */
-  .field.also { flex-direction: row; align-items: center; gap: 12px; min-height: 38px; }
-  #filters-toggle { display: none; }
-  /* More filters: a summary that reads like the other boxes, and a panel that
-     floats over the table, as the agency list does, so opening it never moves
-     the rows. */
-  .more { position: relative; }
-  .more summary {
-    list-style: none; cursor: pointer; display: flex; align-items: center; gap: 6px;
-    height: 38px; padding: 0 12px; border: 1px dashed var(--border); border-radius: 7px;
-    font-size: 14px; font-weight: 600; white-space: nowrap; max-width: 46ch;
+  .linkish:hover { text-decoration-thickness: 2px; }
+  .linkish:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  main {
+    flex: 1 1 0; min-height: 0; display: grid;
+    grid-template-columns: 244px minmax(0, 1fr) 388px; grid-template-rows: minmax(0, 1fr);
   }
-  .more summary::-webkit-details-marker { display: none; }
-  .more summary::after {
-    content: ""; width: 6px; height: 6px; flex-shrink: 0; margin-left: 2px;
-    border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor;
-    transform: rotate(45deg) translateY(-2px);
+  footer {
+    flex: none; padding: 8px 20px; font-size: 12px; line-height: 1.5; color: var(--muted);
+    border-top: 1px solid var(--border);
   }
-  .more summary:hover { border-color: var(--accent); color: var(--accent); }
-  /* A filter is set in here: the summary says which, solid-bordered, so a
-     reader never misreads a filtered count as the whole database. */
-  .more.set summary { border-style: solid; border-color: var(--text); }
-  #more-n { font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
-  .more-body {
-    position: absolute; top: calc(100% + 6px); left: 0; z-index: 6;
-    display: flex; flex-direction: column; gap: 14px; padding: 14px 16px;
-    background: var(--bg); border: 1px solid var(--border); border-radius: 10px;
-    box-shadow: var(--shadow); width: max-content; max-width: calc(100vw - 32px);
-  }
-  .more-body .control-group { padding: 0; }
-  #reset { align-self: flex-end; border-color: transparent; background: none; padding: 7px 6px; text-decoration: underline; text-underline-offset: 2px; }
-  #reset:hover { color: var(--accent); }
+  footer a { color: inherit; }
+
+  /* ---- controls everywhere */
   input, select, button {
-    font: inherit; padding: 7px 10px; border: 1px solid var(--border);
-    border-radius: 7px; background: var(--bg); color: var(--text);
+    font: inherit; border: 1px solid var(--field); border-radius: 6px;
+    background: var(--bg); color: var(--text);
   }
-  input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
-  #q { min-width: 260px; }
-  /* Typing to filter the agencies (92 on 22 Oct 2026). The list floats over the table rather than
-     pushing it down, so the rows behind stay where the reader left them. */
-  .combo { position: relative; display: flex; }
-  #entity-q { min-width: 210px; width: 100%; }
-  #entity-list {
-    position: absolute; top: calc(100% + 4px); left: 0; z-index: 5;
-    /* Wide enough for the longest name rather than the input: the agencies
-       share long prefixes ("University of Nebraska ..."), so a list clipped to
-       the box shows five rows that all read the same. */
-    min-width: 100%; width: max-content; max-width: min(420px, calc(100vw - 16px));
-    margin: 0; padding: 4px 0; list-style: none; max-height: 260px; overflow-y: auto;
-    background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
-    box-shadow: var(--shadow);
+  input, select { width: 100%; min-width: 0; height: 34px; padding: 0 9px; }
+  input[type="checkbox"], input[type="radio"] {
+    width: 16px; height: 16px; margin: 0; padding: 0; flex: none; accent-color: var(--accent);
   }
-  /* One line each while they fit. A name with its alias after it can be
-     wider than the list is allowed to be, and that wraps rather than giving
-     the list a sideways scrollbar. */
-  #entity-list li { padding: 5px 9px; cursor: pointer; }
-  #entity-list li[aria-selected="true"], #entity-list li:hover { background: var(--accent); color: #fff; }
-  #entity-list .aka { color: var(--muted); }
-  #entity-list li[aria-selected="true"] .aka, #entity-list li:hover .aka { color: inherit; }
-  #entity-list .none { color: var(--muted); cursor: default; }
-  #entity-list .none:hover { background: none; color: var(--muted); }
-  .check {
-    display: flex; align-items: center; gap: 5px; font-size: 13px;
-    padding: 7px 0; white-space: nowrap; cursor: pointer; color: var(--text);
-  }
-  .check input { width: auto; padding: 0; margin: 0; }
-  .checks { display: flex; align-items: center; gap: 14px; }
-  .checks .check { padding: 0; }
-  .checks .check[hidden] { display: none; }
-  .check.busy { color: var(--muted); cursor: progress; }
-  .num { width: 108px; }
-  .yr  { width: 78px; }
+  input::placeholder { color: var(--muted); opacity: 1; }
   button {
-    cursor: pointer; font-weight: 600; background: var(--bg);
-    transition: border-color .12s, color .12s, background-color .12s, transform .08s;
+    height: 34px; padding: 0 12px; font-weight: 600; cursor: pointer; white-space: nowrap;
   }
   button:hover { border-color: var(--accent); color: var(--accent); }
-  button:active { transform: translateY(1px); }
-  /* Export CSV is the action most readers want; it carries the accent at
-     rest instead of only on hover, the way the other buttons do. */
-  .btn-primary { border-color: var(--accent); color: var(--accent); }
-  .btn-primary:hover { background: var(--accent-soft); }
-  #reset { color: var(--muted); font-weight: 500; }
-  .exports { display: flex; gap: 8px; font-family: var(--sans); }
-  .exports button { font-size: 13px; padding: 4px 10px; }
-
-  .status {
-    padding: 8px 24px; font-size: 14px; color: var(--muted);
-    border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
-    display: flex; gap: 8px 14px; flex-wrap: wrap;
-    align-items: center; background: var(--bg); font-variant-numeric: tabular-nums;
+  .btn-primary, .btn-primary:hover {
+    background: var(--accent); border-color: var(--accent); color: var(--on-accent);
   }
-  .status b { color: var(--text); font-weight: 600; }
-  /* The count wraps inside itself before it pushes Show and the exports to a line of their own. */
-  #count { flex: 1 1 420px; min-width: 0; }
-  #exp button { padding: 1px 8px; font-size: 12px; font-weight: 500; margin-left: 8px; font-family: var(--sans); }
+  .check { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+  .check.busy { color: var(--muted); cursor: progress; }
 
-  /* Fixed height on purpose. The table below is virtualised on the assumption
-     that every row is exactly ROW_H tall, so the description cannot expand a
-     row without breaking the scroll arithmetic -- it lives out here instead. */
-  #detail {
-    padding: 12px 24px; border-bottom: 1px solid var(--border);
-    background: var(--panel); height: 132px; overflow-y: auto; font-size: 13.5px;
+  /* ---- the rail */
+  .rail {
+    display: flex; flex-direction: column; gap: 13px; padding: 14px 20px;
+    background: var(--panel); border-right: 1px solid var(--border); overflow-y: auto;
   }
-  /* A row that lists its documents needs more room than one that does not.
-     Only those rows grow: every other row keeps the fixed 132px it has always
-     had, and fitScroller measures the panel's bottom edge, so the table below
-     resizes to match. Capped so the list can never squeeze out the table. */
-  #detail.has-docs { height: auto; max-height: 42vh; }
-  #detail .who { color: var(--muted); font-size: 12px; margin-bottom: 3px; font-family: var(--mono); }
-  #detail .who b { color: var(--text); font-variant-numeric: tabular-nums; }
-  #detail .facts {
-    margin: 0 0 4px; font-size: 12.5px; font-family: var(--mono); color: var(--text);
+  .rail-head { display: flex; justify-content: space-between; align-items: baseline; }
+  fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+  .field { display: flex; flex-direction: column; gap: 5px; }
+  .field > label:not(.check), legend { padding: 0; font-size: 13px; font-weight: 600; }
+  legend { margin-bottom: 5px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .rail-note { margin: auto 0 0; font-size: 12px; color: var(--muted); }
+  #filters-done { display: none; }
+  /* Typing to filter the agencies (92 on 22 Oct 2026). The list floats over the
+     filters under it rather than pushing them down. As wide as its box, and long
+     names wrap: the agencies share long prefixes ("University of Nebraska ..."),
+     so a list that clipped them would show five rows that all read the same. */
+  .combo { position: relative; }
+  #entity-list {
+    position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 5;
+    margin: 0; padding: 4px 0; list-style: none; max-height: 300px; overflow-y: auto;
+    background: var(--bg); border: 1px solid var(--field); border-radius: 6px;
+    box-shadow: var(--shadow); font-size: 13px; line-height: 1.35;
+  }
+  #entity-list li { padding: 5px 9px; cursor: pointer; overflow-wrap: break-word; }
+  #entity-list li[aria-selected="true"], #entity-list li:hover { background: var(--accent); color: var(--on-accent); }
+  #entity-list .aka { color: var(--muted); }
+  #entity-list li[aria-selected="true"] .aka, #entity-list li:hover .aka { color: inherit; }
+  #entity-list .none, #entity-list .none:hover { background: none; color: var(--muted); cursor: default; }
+
+  /* ---- search, the count, and what can be done with the list */
+  /* Scrolls only where a long note wraps the controls past the room there is;
+     the list below keeps its minimum height either way. */
+  .list { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow-y: auto; }
+  .find { flex: none; padding: 14px 20px 0; }
+  .find .field > label { font-size: 13px; }
+  #q { height: 42px; font-size: 16px; padding: 0 12px; }
+  .also { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; margin-top: 9px; }
+  .also .what { color: var(--muted); }
+  .status { flex: none; padding: 11px 20px 0; font-variant-numeric: tabular-nums; }
+  #count { display: block; font-size: 15.5px; }
+  #count b { font-weight: 700; }
+  /* What qualifies the total, each on its own line under it. The separators stay
+     in the text for a reader who copies the sentence. */
+  #count .sep { display: none; }
+  #count .oddnote { display: block; font-size: 13px; color: var(--muted); }
+  #exp { display: block; margin-top: 4px; }
+  #exp button { height: 26px; padding: 0 8px; margin-left: 8px; font-size: 12.5px; }
+  /* Something a link asked for that this build could not do. */
+  .url-note {
+    display: block; margin-top: 6px; padding: 3px 9px; border-radius: 5px;
+    background: var(--warn-soft); border-left: 3px solid var(--warn);
+  }
+  .tools {
+    flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
+    padding: 11px 20px 12px; border-bottom: 1px solid var(--border);
+  }
+  .tool { display: flex; align-items: center; gap: 6px; }
+  .tool label { color: var(--muted); font-size: 13px; }
+  .tool select { width: 186px; font-size: 13px; }
+  .tool #by { width: 142px; }
+  .tool .short { display: none; }
+  body.by-totals .tool.sorting { display: none; }
+  .exports { display: flex; gap: 8px; margin-left: auto; }
+  .exports button { padding: 0 10px; font-size: 13px; }
+  #filters-toggle, #dl-toggle { display: none; }
+
+  /* ---- the records */
+  #scroller, #totals {
+    /* min-height: below this the list is not worth showing. The frame is only
+       used where it leaves more than this; see the phone rules at the end. */
+    flex: 1 1 0; min-height: 220px; overflow: auto; background: var(--bg);
+  }
+  #load, .empty { padding: 50px 20px; text-align: center; color: var(--muted); }
+  .bar {
+    width: 320px; max-width: 70%; height: 6px; margin: 14px auto 0;
+    background: var(--border); border-radius: 3px; overflow: hidden;
+  }
+  .bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .12s linear; }
+  #scroller table, #scroller tbody { display: block; width: 100%; }
+  #scroller tr { display: block; }
+  /* Two lines a record: who and how much, then which document, whose, and when.
+     Every row is the same fixed tracks, so the second line still reads down the
+     page as columns. The height is fixed because the list is virtualised on it:
+     TABLE_ROW_H, checked against a drawn row by measureRow(). */
+  #scroller tr[data-row] {
+    display: grid; height: 56px; padding: 0 20px; align-content: center; align-items: baseline;
+    grid-template-columns: 54px 112px minmax(0, 1fr) 138px 82px 148px;
+    grid-template-areas: "vendor vendor vendor amt st seen" "ty doc ag ag begin end";
+    column-gap: 8px; border-bottom: 1px solid var(--line); overflow: hidden;
+  }
+  #scroller td {
+    padding: 0; min-width: 0; line-height: 19px; font-size: 12.5px; color: var(--muted);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     font-variant-numeric: tabular-nums;
   }
-  #detail .facts .pill { font-size: 10px; vertical-align: 1px; }
-  #detail .words { white-space: pre-wrap; }
-  #detail .none { color: var(--muted); font-style: italic; }
-  /* Where the description came from. Muted and small: it frames the state's
-     words without competing with them. */
-  #detail .descfrom {
-    margin-bottom: 4px; font-size: 12px; color: var(--muted);
-    white-space: normal;
-  }
-  /* A row the search found only through an AI summary. The AI panel's own
-     colour, so the mark and the summary it points at read as one thing. */
-  .aimatch {
-    display: inline-block; margin-left: 5px; padding: 0 4px; border-radius: 4px;
-    font: 700 10.5px/1.45 var(--mono); color: var(--ai-accent); background: var(--ai-accent-soft);
-    border: 1px solid var(--ai-accent); vertical-align: 1px; cursor: help;
-  }
-  /* A different kind of text than .words, and it must never be mistaken for
-     it: this is a local model's guess, not the state's own words, so it gets
-     its own border/background rather than reusing .gap-note's --accent or
-     .descfrom's muted styling, either of which would read as "the same kind
-     of thing, slightly restyled." */
-  #detail .ai-summary {
-    margin-top: 8px; padding: 8px 10px; border-radius: 7px;
-    background: var(--ai-accent-soft); border: 1px solid var(--ai-accent);
-    white-space: pre-wrap; font-size: 13px;
-  }
-  #detail .ai-summary .aitag {
-    margin-bottom: 5px; font-size: 12px; font-weight: 600; color: var(--ai-accent);
-    white-space: normal;
-  }
-  #detail .ai-summary .aiof {
-    margin-bottom: 5px; font-size: 12px; font-weight: 600; color: var(--text);
-    white-space: normal;
-  }
-  #detail .ai-summary .ainote {
-    margin-bottom: 5px; font-size: 11.5px; color: var(--muted);
-    white-space: normal; font-style: italic;
-  }
-  /* The record's other documents. Sits above the description because it says
-     what the description is one of. */
-  /* No inner scrollbar: #detail is already a fixed-height scroller, and
-     nesting a second one buries the description a reader clicked to read.
-     Long lists are truncated instead -- see showDocuments. */
-  #detail .docs { margin: 5px 0 7px; font-size: 12px; }
-  #detail .docs-head { color: var(--muted); margin-bottom: 3px; }
-  #detail .doc-row {
-    display: flex; gap: 8px; align-items: baseline;
-    padding: 1px 0; white-space: normal;
-  }
-  #detail .doc-pos { color: var(--muted); min-width: 2.2em; text-align: right; font-variant-numeric: tabular-nums; }
-  /* Themed: left to the browser, these were its default #0000ee, 2.3:1 on
-     the dark panel. */
-  #detail a { color: var(--accent); }
-  #detail .doc-row a { font-variant-numeric: tabular-nums; font-family: var(--mono); }
-  #detail .doc-size {
-    color: var(--muted); font-variant-numeric: tabular-nums;
-    min-width: 3.5em;
-  }
-  /* Full text colour, no opacity: these two qualifiers -- which document the
-     words came from, and that a company total is ours -- are the page's
-     provenance, and at muted-and-faded they measured 3.37:1 and 3.70:1. (fe-07) */
-  #detail .doc-row i { color: var(--text); }
-  #detail .doc-more { color: var(--muted); padding: 1px 0; }
-  #detail .docs-all { display: inline-block; margin-top: 3px; font-size: 12px; }
-  #detail .company {
-    margin: 2px 0 5px; font-size: 12px; color: var(--muted);
-  }
-  #detail .company i { color: var(--text); }
-  #detail button {
-    float: right; padding: 0 7px; font-size: 12px; font-weight: 500; color: var(--muted);
-  }
-  body.has-descriptions tbody tr[data-row], body.has-ai-summaries tbody tr[data-row] { cursor: pointer; }
+  #scroller td.vendor { grid-area: vendor; font-size: 14px; font-weight: 600; color: var(--text); }
+  #scroller td.amt { grid-area: amt; font-size: 14px; font-weight: 600; color: var(--text); text-align: right; }
+  #scroller td.st { grid-area: st; }
+  #scroller td.seen { grid-area: seen; }
+  #scroller td.seen:not(:empty)::before { content: "first seen "; }
+  #scroller td.ty { grid-area: ty; }
+  /* The marks stay whole and a long document number gives way to them. */
+  #scroller td.doc { grid-area: doc; display: flex; }
+  #scroller td.doc a { min-width: 0; overflow: hidden; text-overflow: ellipsis; text-decoration: none; }
+  #scroller td.doc a:hover { text-decoration: underline; }
+  #scroller td.doc span { flex: none; }
+  #scroller td.ag { grid-area: ag; }
+  #scroller td.begin { grid-area: begin; }
+  #scroller td.end { grid-area: end; }
+  #scroller td.end:not(:empty)::before { content: "to\00a0"; }
+  /* "ended, date not recorded" is a statement of its own, not the end of a range. */
+  #scroller td.end.nodate { font-size: 12px; }
+  #scroller td.end.nodate::before { content: none; }
+  body.has-descriptions tr[data-row], body.has-ai-summaries tr[data-row] { cursor: pointer; }
+  #scroller tr[data-row]:hover { background: var(--panel); }
   /* The open row. Its tint alone was 1.14:1 against the others; the accent
-     bar down its left edge (5.7:1 light, 6.4:1 dark) is what marks it, and
-     it is drawn inside the row so the row's height never changes. Distinct
-     from the keyboard focus ring, which outlines the whole row. (fe-07) */
-  tbody tr.picked { background: var(--accent-soft); box-shadow: inset 4px 0 0 var(--accent); }
-
-  #scroller { overflow: auto; height: calc(100vh - 218px); background: var(--bg); }
-  /* The scroller's height is hand-computed against everything above it, so the
-     detail strip has to be subtracted too or the page overflows by its height. */
-  body.has-detail #scroller { height: calc(100vh - 218px - 132px); }
-  table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
-  thead th {
-    position: sticky; top: 0; background: var(--panel); z-index: 2;
-    text-align: left; padding: 9px 10px; font-size: 12.5px;
-    font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--border);
-    cursor: pointer; white-space: nowrap; user-select: none;
-  }
-  thead th:hover { color: var(--accent); }
-  thead th .ind { opacity: .5; font-weight: 400; }
-  /* A button, so sorting is reachable from the keyboard; it was a click on the <th>
-     alone. Unset to look like the header text it wraps, which means its focus ring
-     has to be restated: unset outranks the page-wide :focus-visible rule. */
-  thead th .sort { all: unset; cursor: pointer; }
-  thead th .sort:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  td { padding: 7px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
-  /* A whole number of pixels per row, which the virtualised table counts on.
-     Padding, line height and the status pill came to 37.5px, which Chromium
-     drew as alternating 37 and 37.5 deep in the list while the script assumed
-     33, so the last records could not be scrolled into view (audit F3). A
-     cell's height is a minimum, so this rounds that up to 38. */
-  @media (min-width: 721px) {
-    #scroller tbody tr[data-row] > td { height: 38px; box-sizing: border-box; }
-  }
-  tbody tr:nth-child(even) { background: var(--row-alt); }
-  tbody tr:hover { background: var(--panel); }
+     bar down its left edge is what marks it, and it is drawn inside the row so
+     the row's height never changes. Distinct from the keyboard focus ring,
+     which outlines the whole row. (fe-07) */
+  #scroller tr.picked, #scroller tr.picked:hover { background: var(--accent-soft); box-shadow: inset 4px 0 0 var(--accent); }
   /* Rows become keyboard-operable (tabindex) only once there is
      something to expand into -- see the has-descriptions/has-ai-summaries
      guard in render(). An inset ring so it never nudges row height. */
   tbody tr[tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   /* The body only holds focus for a moment, until Tab reaches a row (see render()). */
   #rows:focus { outline: none; }
-  /* Tabular figures in the page's own face, not monospace (Dec 2026): the
-     digits still line up by place, without a third typeface on every row. */
-  .amt { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .dt  { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--muted); }
-  .vendor { min-width: 200px; }
-  /* First seen: blank for the records already listed when the nightly began, which is
-     most of them, so it is the quietest column. */
-  .seen { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--muted); }
-  #detail .history { margin: 2px 0 5px; font-size: 12px; color: var(--muted); }
-  #detail .history ul { margin: 2px 0 0; padding-left: 18px; }
-  #detail .history .new { color: var(--text); font-weight: 600; }
-  .doc a { color: var(--accent); text-decoration: none; font-variant-numeric: tabular-nums; font-weight: 600; }
-  .doc a:hover { text-decoration: underline; }
-  .pill {
-    display: inline-block; padding: 1px 8px; border-radius: 20px;
-    font: 600 12px/1.5 var(--sans);
-    border: 1px solid var(--border); white-space: nowrap;
-  }
-  .pill.active { color: var(--active); border-color: var(--active-border); background: var(--active-bg); }
+  .pill { font-weight: 600; white-space: nowrap; }
+  .pill.active { color: var(--active); }
   .pill.expired { color: var(--muted); }
   /* Marks a row whose published values cannot all be right. Part of the
      document cell but not of its text: data-extra keeps it out of what the
      selftest compares against the export. */
-  .odd-flag {
+  .odd-flag, .aimatch {
     display: inline-block; margin-left: 5px; padding: 0 4px; border-radius: 4px;
     font: 700 10.5px/1.45 var(--mono); color: var(--warn); background: var(--warn-soft);
     border: 1px solid var(--warn); vertical-align: 1px; cursor: help;
   }
-  #detail .oddity {
-    margin: 2px 0 5px; padding: 3px 8px; border-radius: 5px; font-size: 12px;
-    color: var(--text); background: var(--warn-soft); border-left: 3px solid var(--warn);
-  }
-  .oddnote { color: var(--text); }
-  /* Something a link asked for that this build could not do. */
-  .url-note {
-    color: var(--text); font-family: var(--sans); padding: 2px 8px; border-radius: 5px;
-    background: var(--warn-soft); border-left: 3px solid var(--warn);
-  }
-  /* A search hit: a yellow highlighter rather than the accent's pink, so it
+  /* A row the search found only through an AI summary. The AI panel's own
+     colour, so the mark and the summary it points at read as one thing. */
+  .aimatch { color: var(--ai-accent); background: var(--ai-accent-soft); border-color: var(--ai-accent); }
+  /* A search hit: a yellow highlighter rather than the accent, so it
      is not confused with the open row, underlined so it does not rest on
-     colour alone. Accent text on it stays at or above 4.7:1 in both themes. */
+     colour alone. */
   mark {
     background: var(--mark); color: inherit; padding: 0 1px; border-radius: 2px;
     text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 2px;
   }
-  /* Totals: the rows shown, added up by vendor, agency or year. It takes the
-     table's place rather than sitting above it, so the records and their sums
-     never compete for the same strip of screen. */
-  .view-by { margin-left: auto; display: flex; align-items: center; gap: 6px; font-family: var(--sans); }
-  .view-by label { color: var(--muted); font-size: 12px; }
-  .view-by select { width: auto; font-size: 13px; padding: 3px 6px; }
-  #totals { overflow: auto; background: var(--bg); }
-  #totals .tot-head { padding: 12px 24px 6px; max-width: 110ch; }
-  #totals .tot-what {
-    margin: 0 0 4px; font-size: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px;
+
+  /* ---- the pane: the open record, or the explainer when none is open */
+  .pane { border-left: 1px solid var(--border); overflow-y: auto; padding: 0 22px 18px; background: var(--bg); }
+  body.has-detail #about { display: none; }
+  .pane-top {
+    position: sticky; top: 0; z-index: 1; display: flex; align-items: center;
+    justify-content: space-between; gap: 12px; min-height: 48px; padding: 8px 0 4px; background: var(--bg);
   }
-  #totals .tot-what button { padding: 4px 10px; font-size: 13px; }
+  .pane-top button { height: 30px; padding: 0 10px; font-size: 13px; }
+  .pane h2 { font-size: 18px; line-height: 1.25; }
+  /* Focused by the script when its panel opens, never by Tab. */
+  h2:focus { outline: none; }
+  #about p { margin: 0 0 10px; }
+  #about h3 { margin: 16px 0 6px; font-size: 14px; }
+  /* Beside the list there is nothing to shut the explainer for. */
+  #about-close { display: none; }
+  /* The totals have five columns and no record to open, so they take the room. */
+  body.by-totals main { grid-template-columns: 244px minmax(0, 1fr); }
+  body.by-totals .pane { display: none; }
+  body.by-totals.about-open main { grid-template-columns: 244px minmax(0, 1fr) 388px; }
+  body.by-totals.about-open .pane { display: block; }
+  body.by-totals #about-close { display: block; }
+
+  #detail .who { color: var(--muted); font-variant-numeric: tabular-nums; }
+  #detail .figure {
+    margin: 5px 0 5px; font-size: 24px; line-height: 1.25; font-weight: 700; letter-spacing: -.01em;
+    font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+  }
+  #detail .facts { font-variant-numeric: tabular-nums; }
+  #detail .oddity {
+    margin: 8px 0 0; padding: 5px 9px; border-radius: 5px; font-size: 13px;
+    background: var(--warn-soft); border-left: 3px solid var(--warn);
+  }
+  #detail .acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; }
+  #detail .acts a {
+    display: inline-flex; align-items: center; height: 34px; padding: 0 12px; border-radius: 6px;
+    font-weight: 600; text-decoration: none;
+  }
+  #detail .acts a:hover { text-decoration: underline; }
+  #detail .copied { flex: 1 0 100%; font-size: 12.5px; overflow-wrap: anywhere; }
+  #detail section, #detail .company, #detail .ai-summary { margin-top: 16px; }
+  #detail .words { white-space: pre-wrap; overflow-wrap: break-word; }
+  #detail .none { color: var(--muted); }
+  /* Where the description came from. Muted and small: it frames the state's
+     words without competing with them. */
+  #detail .descfrom { margin-bottom: 4px; font-size: 12.5px; color: var(--muted); white-space: normal; }
+  /* A different kind of text than .words, and it must never be mistaken for
+     it: this is a local model's guess, not the state's own words, so it gets
+     its own border/background rather than reusing the page's accent or
+     .descfrom's muted styling, either of which would read as "the same kind
+     of thing, slightly restyled." */
+  #detail .ai-summary {
+    padding: 10px 12px; border-radius: 6px; font-size: 13px;
+    background: var(--ai-accent-soft); border: 1px solid var(--ai-accent); white-space: pre-wrap;
+  }
+  #detail .ai-summary div { margin-bottom: 5px; white-space: normal; }
+  #detail .ai-summary .aitag { font-weight: 700; color: var(--ai-accent); }
+  #detail .ai-summary .aiof { font-weight: 600; }
+  /* Not --muted: on this tint it has to stay at 4.5:1 in both themes. */
+  #detail .ai-summary .ainote { font-size: 12.5px; }
+  #detail .docs { font-size: 13px; }
+  #detail .doc-row { display: flex; flex-wrap: wrap; gap: 0 8px; align-items: baseline; padding: 2px 0; }
+  #detail .doc-pos { color: var(--muted); min-width: 1.6em; font-variant-numeric: tabular-nums; }
+  #detail .doc-row a { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+  #detail .doc-size { color: var(--muted); font-variant-numeric: tabular-nums; }
+  /* Full text colour, no opacity: these two qualifiers -- which document the
+     words came from, and that a company total is ours -- are the page's
+     provenance, and at muted-and-faded they measured 3.37:1 and 3.70:1. (fe-07) */
+  #detail .doc-row i { flex: 1 0 100%; padding-left: calc(1.6em + 8px); font-size: 12.5px; color: var(--text); }
+  #detail .doc-more { color: var(--muted); padding: 2px 0; }
+  #detail .docs-all { display: inline-block; margin-top: 4px; }
+  #detail .company, #detail .history { font-size: 13px; color: var(--muted); }
+  #detail .company i { color: var(--text); font-style: normal; }
+  #detail .history li { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 8px; }
+  #detail .history li span { color: var(--muted); }
+  #detail .history ul { margin: 0; padding: 0; list-style: none; }
+  #detail .history li { padding: 2px 0; color: var(--text); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  #detail .history .new { color: var(--text); font-weight: 600; }
+  #detail .history h3 { color: var(--text); }
+
+  /* ---- totals: the rows shown, added up by vendor, agency or year. It takes
+     the list's place rather than sitting above it, so the records and their
+     sums never compete for the same strip of screen. */
+  #totals .tot-head { padding: 12px 20px 6px; max-width: 110ch; }
+  #totals .tot-what {
+    margin: 0 0 6px; font-size: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px;
+  }
   #totals .tot-note { margin: 0 0 8px; font-size: 12.5px; color: var(--muted); }
   #totals .tot-note b { color: var(--text); font-weight: 600; }
-  #totals table { font-size: 13px; }
-  #totals thead th { cursor: default; }
-  #totals thead th:hover { color: var(--muted); }
-  #totals td { padding: 5px 10px; }
-  #totals .g { min-width: 220px; max-width: 46ch; }
-  #totals .g .sub { display: block; color: var(--muted); font-size: 11.5px; }
+  #totals table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  #totals thead th {
+    position: sticky; top: 0; z-index: 2; padding: 8px 10px; text-align: left; font-size: 12.5px;
+    font-weight: 600; color: var(--muted); background: var(--panel); white-space: nowrap;
+  }
+  #totals td { padding: 6px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  #totals th:first-child, #totals td:first-child { padding-left: 20px; }
+  #totals .amt { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  #totals .g { min-width: 200px; max-width: 46ch; }
+  #totals .g .sub { display: block; color: var(--muted); font-size: 12px; }
   /* Plain text that filters to its group: styled as the link it acts like. */
   #totals .g button {
     all: unset; cursor: pointer; color: var(--accent); text-decoration: underline;
@@ -470,7 +389,7 @@
   #totals .g button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   /* One series, so one hue and no legend; the number beside each bar is the
      value, and the table it sits in is the table view. */
-  #totals .barcell { width: 30%; min-width: 120px; }
+  #totals .barcell { width: 26%; min-width: 120px; }
   #totals .barcell div { display: flex; align-items: center; gap: 8px; }
   #totals .barcell i {
     display: block; flex: 0 0 auto; height: 10px; min-width: 1px; border-radius: 0 4px 4px 0;
@@ -479,310 +398,267 @@
   #totals .barcell .track { flex: 1 1 auto; display: block; }
   #totals .barcell i.zero { background: none; }
   #totals .share { color: var(--muted); }
-  #totals .big a { color: var(--accent); font-family: var(--mono); font-weight: 600; text-decoration: none; }
+  #totals .big { font-variant-numeric: tabular-nums; }
+  #totals .big a { font-weight: 600; text-decoration: none; }
   #totals .big a:hover { text-decoration: underline; }
   #totals .big .oddnote {
-    display: inline-block; margin-top: 2px; padding: 0 6px; border-radius: 4px; font-size: 11.5px;
+    display: inline-block; margin-top: 2px; padding: 0 6px; border-radius: 4px; font-size: 12px;
     background: var(--warn-soft); border-left: 3px solid var(--warn);
   }
-  #totals .tot-more { padding: 8px 24px 16px; margin: 0; color: var(--muted); font-size: 12.5px; }
+  #totals .tot-more { padding: 8px 20px 16px; margin: 0; color: var(--muted); font-size: 12.5px; }
   #totals .lbl { display: none; }
-  /* Phones: each group a card, as the records are. Five columns at 390px
-     pushed the largest record, and the note saying it is most of the total,
-     off the right edge. The cells name themselves (.lbl) since the header
-     row is not shown. */
-  @media (max-width: 720px) {
-    .view-by { margin-left: 0; }
-    #totals .tot-head { padding: 10px 12px 4px; }
+  #report {
+    margin: 0; padding: 18px 20px; font: 12.5px/1.6 var(--mono);
+    white-space: pre-wrap; overflow-x: auto; background: var(--bg);
+  }
+
+  /* No room for three columns: the pane is laid over the right of the list
+     while something is open in it, and gone otherwise. */
+  @media (max-width: 1279px) {
+    main, body.by-totals main, body.by-totals.about-open main { grid-template-columns: 244px minmax(0, 1fr); }
+    .pane, body.by-totals .pane {
+      display: none; position: fixed; top: 0; right: 0; bottom: 0; z-index: 20;
+      width: min(420px, 100%); box-shadow: var(--shadow); overscroll-behavior: contain;
+    }
+    body.has-detail .pane, body.about-open .pane, body.by-totals.about-open .pane { display: block; }
+    #about-close { display: block; }
+  }
+
+  /* Phones, upright or on their side, and any window too short for the frame.
+     The page scrolls, the list is most of a screen tall, and the filters, the
+     open record and the explainer each take the whole screen while open.
+
+     Nothing here is pinned over the list but the bar at the bottom, and the
+     list's height leaves that bar out. The filter bar was once sticky at every
+     width; on a phone it was taller than the screen and rode down over the
+     table until no row could be reached (docs/HISTORY.md, Sep 2026).
+
+     540px: header, search, count, tools and footer come to about 300px, which
+     is where the frame would leave the list less than its 220px minimum. The
+     script reads the same query (`narrow`). */
+  @media (max-width: 860px), (max-height: 540px) {
+    .app { display: block; height: auto; padding-bottom: 56px; }
+    header { padding: 13px 16px 0; border-bottom: none; }
+    h1 { font-size: 17px; }
+    .head-side { font-size: 12.5px; gap: 2px 12px; }
+    main, body.by-totals main, body.by-totals.about-open main { display: block; }
+    .list { display: block; overflow: visible; }
+    .find { padding: 10px 16px 0; }
+    .find .field > label { font-size: 12.5px; }
+    #q { height: 44px; }
+    .also .check { min-height: 30px; }
+    .status { padding: 6px 16px 10px; }
+    #count { font-size: 15px; }
+    #count .oddnote { font-size: 12.5px; }
+    /* svh where there is one, second so that it wins: 100vh on a phone counts the
+       space under the browser's own bars, and the last rows would sit there. */
+    #scroller, #totals {
+      border-top: 1px solid var(--border);
+      height: calc(100vh - 116px); height: calc(100svh - 116px);
+    }
+    footer { padding: 14px 16px; border-top: 1px solid var(--border); font-size: 12.5px; }
+
+    /* Each record a card: every row shows every value but first seen, the amount
+       is never cut, and nothing scrolls sideways (fe-01). As a table, eight
+       columns at 375px cut "$38,025," out of $38.0 billion. CARD_H tall. */
+    #scroller tr[data-row] {
+      height: 94px; padding: 0 16px;
+      grid-template-columns: 56px minmax(0, 1fr) 80px 92px;
+      grid-template-areas: "vendor vendor vendor vendor" "amt amt amt st" "ty doc begin end" "ag ag ag ag";
+      column-gap: 6px;
+    }
+    #scroller td.amt { text-align: left; font-size: 15.5px; line-height: 21px; }
+    #scroller td.st { text-align: right; }
+    #scroller td.end:not(:empty):not(.nodate)::before { content: "\2013\00a0"; }
+    /* No room on the card; the record a tap opens says when it was first seen. */
+    #scroller td.seen { display: none; }
+
+    /* The bar at the bottom: Filters, Sort, Totals, Download. Sort and Totals are
+       the same two selects, laid clear over their names so a tap opens the
+       phone's own picker. */
+    .tools {
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; height: 56px; padding: 0; gap: 0;
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+      background: var(--panel); border-top: 1px solid var(--border); border-bottom: none;
+    }
+    .tool, body.by-totals .tool.sorting { position: relative; display: flex; height: 100%; justify-content: center; }
+    .tool label, #filters-toggle, #dl-toggle { font-size: 14px; font-weight: 600; color: var(--text); }
+    .tool select, .tool #by { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
+    .tool:focus-within { outline: 2px solid var(--accent); outline-offset: -2px; }
+    .tool .long { display: none; }
+    .tool .short { display: inline; }
+    #filters-toggle, #dl-toggle { display: block; height: 100%; padding: 0 4px; border: none; background: none; white-space: normal; line-height: 1.2; }
+    #filters-toggle:focus-visible, #dl-toggle:focus-visible { outline-offset: -2px; }
+    .exports {
+      display: none; position: absolute; right: 8px; bottom: 64px; flex-direction: column; padding: 10px;
+      background: var(--bg); border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow);
+    }
+    .exports button { height: 44px; font-size: 14px; }
+    body.dl-open .exports { display: flex; }
+
+    /* What takes the whole screen. The script makes the rest inert meanwhile. */
+    body.sheet { overflow: hidden; }
+    .rail { display: none; position: fixed; inset: 0; z-index: 20; border: none; padding: 14px 16px 0; gap: 16px; overscroll-behavior: contain; }
+    body.filters-open .rail { display: flex; }
+    .rail input:not([type="checkbox"]):not([type="radio"]), .rail select { height: 44px; font-size: 16px; }
+    .rail .check { min-height: 34px; }
+    .rail fieldset[id] { display: flex; flex-wrap: wrap; gap: 0 22px; }
+    .rail-note { margin: 0; }
+    #filters-done {
+      display: block; position: sticky; bottom: 0; flex: none; height: 48px; margin: auto 0 0;
+      box-shadow: 0 0 0 10px var(--panel);
+    }
+    .pane, body.by-totals .pane { width: 100%; border: none; padding: 0 16px 24px; }
+    .pane-top button { height: 40px; }
+    #detail .acts a, #detail .acts button { height: 44px; }
+
+    /* Each group a card, as the records are. Five columns at 390px pushed the
+       largest record, and the note saying it is most of the total, off the right
+       edge. The cells name themselves (.lbl) since the header row is not shown. */
+    #totals .tot-head { padding: 10px 16px 4px; }
     #totals table, #totals tbody { display: block; }
     #totals thead { display: none; }
     #totals tbody tr {
       display: grid; grid-template-columns: minmax(0, 1fr) auto;
       grid-template-areas: "g g" "tot rec" "big big";
-      gap: 2px 10px; padding: 8px 12px; border-bottom: 1px solid var(--border);
+      gap: 2px 10px; padding: 8px 16px; border-bottom: 1px solid var(--line);
     }
-    #totals tbody td { padding: 0; border: none; min-width: 0; max-width: none; }
+    #totals tbody td, #totals tbody td:first-child { padding: 0; border: none; min-width: 0; max-width: none; }
     #totals td.g { grid-area: g; }
     #totals td.tot { grid-area: tot; text-align: left; font-weight: 600; }
     #totals td.rec { grid-area: rec; }
     #totals td.big { grid-area: big; }
     #totals td.barcell { display: none; }
-    #totals .lbl { display: inline; color: var(--muted); font-family: var(--sans); font-weight: 400; }
-    #totals .tot-more { padding: 8px 12px 16px; }
+    #totals .lbl { display: inline; color: var(--muted); font-weight: 400; }
+    #totals .tot-more { padding: 8px 16px 16px; }
   }
-  .empty { padding: 50px 20px; text-align: center; color: var(--muted); }
-  #load { padding: 50px 20px; text-align: center; color: var(--muted); background: var(--bg); }
-  .bar {
-    width: 320px; max-width: 70%; height: 6px; margin: 14px auto 0;
-    background: var(--border); border-radius: 3px; overflow: hidden;
-  }
-  .bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .12s linear; }
-  #report {
-    margin: 0; padding: 18px 20px; font: 12.5px/1.6 var(--mono);
-    white-space: pre-wrap; overflow-x: auto; background: var(--bg);
-  }
-  footer {
-    padding: 16px 24px; font-size: 12.5px; color: var(--muted);
-    border-top: 1px solid var(--border); background: var(--bg);
-  }
-  footer a { color: inherit; }
-  @media (max-width: 720px) {
-    #scroller { height: calc(100vh - 300px); }
-    body.has-detail #scroller { height: calc(100vh - 300px - 132px); }
-    header { padding: 14px 14px 4px; }
-    .controls { padding: 8px 14px 12px; gap: 10px; }
-    .control-group { padding-right: 0; }
-    .search-group, .search-group .field { width: 100%; }
-    #q { min-width: 0; width: 100%; }
-    /* Phones: the filters behind one button (see #filters-toggle). */
-    #filters-toggle { display: inline-flex; align-items: center; gap: 6px; }
-    .filters { display: none; width: 100%; }
-    body.filters-open .filters { display: flex; }
-    .more { width: 100%; }
-    .more-body { position: static; width: auto; box-shadow: none; margin-top: 8px; }
-  }
-  /* Phones: each row is a card. As a table, eight columns at 375px pushed the
-     scroller to 658px wide and cut amounts mid-number -- "$38,025," for $38.0
-     billion -- while Begins and Status sat off-screen and Ends, Type and
-     Agency were hidden outright. As a card, every row shows all eight on
-     three lines, the amount is never truncated, and nothing scrolls sideways.
-     The card is a fixed CARD_H tall, because the table is virtualised on
-     every row being one known height; render() reads ROW_H from the same
-     breakpoint. The column headers become a row of sort buttons that scrolls
-     on its own. (fe-01) */
-  @media (max-width: 720px) {
-    #scroller table, #scroller thead, #scroller tbody { display: block; width: 100%; }
-    #scroller thead { position: sticky; top: 0; z-index: 2; background: var(--panel); border-bottom: 1px solid var(--border); }
-    #scroller thead tr { display: flex; overflow-x: auto; gap: 2px; padding: 0 6px; }
-    #scroller thead th { position: static; flex: 0 0 auto; padding: 8px 8px; border-bottom: none; }
-    #scroller thead th.amt { text-align: left; }
-    #scroller tbody tr { display: block; }
-    #scroller tbody tr[data-row] {
-      display: grid; height: 70px; overflow: hidden; padding: 6px 10px;
-      /* Fixed tracks, so the third line's columns line up from card to card
-         (each card is its own grid; auto tracks would follow its own text)
-         and the amount always has the end-date track plus the agency's to
-         itself: 158px at 320 wide, enough for $38,025,000,000.00. */
-      grid-template-columns: 56px 74px 88px minmax(0, 1fr);
-      grid-template-areas: "doc doc amt amt" "vendor vendor vendor status" "type begin end agency";
-      column-gap: 6px; align-items: baseline; border-bottom: 1px solid var(--border);
+  /* The narrowest phones: four values on the third line cut the document number,
+     so the dates go down to the fourth and the agency comes up beside it. */
+  @media (max-width: 374px) {
+    #scroller tr[data-row] {
+      grid-template-columns: 56px 20px 74px minmax(0, 1fr) 52px;
+      grid-template-areas: "vendor vendor vendor vendor vendor" "amt amt amt amt st" "ty doc doc ag ag" "begin begin end end end";
     }
-    #scroller tbody td { padding: 0; border: none; min-width: 0; line-height: 18px; }
-    #scroller td.doc { grid-area: doc; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    #scroller td.amt { grid-area: amt; justify-self: end; font-weight: 600; }
-    #scroller td.vendor { grid-area: vendor; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    #scroller td.st { grid-area: status; justify-self: end; }
-    #scroller td.ty { grid-area: type; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    #scroller td.begin { grid-area: begin; font-size: 12px; }
-    #scroller td.end { grid-area: end; font-size: 12px; white-space: nowrap; }
-    #scroller td.end::before { content: "\2013\00a0"; }
-    #scroller td.ag { grid-area: agency; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    /* No room on the card's three lines. Its sort button stays in the header row, and
-       the panel a tap opens says when the record was first seen. */
-    #scroller td.seen { display: none; }
+    .tool label, #filters-toggle, #dl-toggle { font-size: 13px; }
   }
 </style>
 </head>
 <body>
 
-<a class="skip" href="#main">Skip to the search</a>
+<a class="skip" href="#q">Skip to the search</a>
 
-<header>
-  <div class="head-row">
-    <div>
-      <h1>Nebraska State Contracts &amp; Purchase Orders</h1>
-      <div class="sub">
-        <p>
-          Every state agency, board and commission, plus the University of Nebraska and the State
-          Colleges, rebuilt nightly from the <a href="https://statecontracts.nebraska.gov/" target="_blank" rel="noopener">Nebraska State Contracts Database</a>.
-          Years before 2014 are sparse because the state loaded only documents still active on
-          1 January 2014, not because less was spent.
-        </p>
-        <details>
-          <summary>How this page works</summary>
-          <p>
-            Click any row for that document's description — the state's own words, lifted from the
-            filing and never rewritten. Not every record has one; the Description filter shows which do.
-          </p>
-          <p>
-            The search box looks in vendor names and document numbers. Punctuation, spacing and
-            word order do not matter: <i>je dunn</i> also finds J.E. DUNN, and <i>john smith</i>
-            finds SMITH, JOHN W. Spellings are found together, not merged — each stays its own
-            vendor in the table and the export. The Agency box also answers to names in everyday
-            use, such as DOT, DHHS and UNL, and fills in the state's own. <i>When</i>
-            counts the state's dates from the date this data was last updated, not from today, and leaves
-            out records with no date to count.
-          </p>
-          <p>
-            Tick <i>descriptions</i> to search the state's own words as well, and <i>AI summaries</i>
-            to search those too. Vendor and topic words then work together: <i>kiewit bridge</i>
-            finds Kiewit's records that mention a bridge. A word finds the words it starts, and a
-            plural finds its singular, so <i>tasers</i> also finds <i>taser</i>. A record found only
-            through its AI summary is marked <span class="aimatch" aria-hidden="true">AI</span>:
-            the summary is a computer model's reading of the document, not the state's words, and
-            can be wrong, so check the document before relying on it.
-          </p>
-          <p>
-            <i>First seen</i> is the date this site's nightly scrape first found a record, not a
-            date the state publishes: the record appeared on the state's site some time after the
-            previous night's scrape. It is blank for records that were already listed when the
-            nightly began on 11 September 2026. The <i>When</i> box finds new records and amounts the
-            state changed; a record first found already ended is not counted as new. Click a row
-            for every change recorded to it, and follow the
-            <a href="feed.xml">RSS feed</a> for one entry a night.
-          </p>
-          <p>
-            Document numbers link to the original PDF on the state's servers at
-            statecontracts.nebraska.gov. Some records publish several documents — amendments,
-            renewals, the signed contract — and clicking the row lists all of them. Those files
-            are served by the state, not copied here, so a link will not open while that
-            service is down.
-          </p>
-          <p>
-            Amounts and dates are the state's, exactly as published, and every total on this page
-            adds them up as they are — including the few that cannot be right as they stand: negative
-            amounts, records that end before they begin, and years such as 3011. Those rows carry a
-            <span class="odd-flag" aria-hidden="true">⚠&#xFE0E;</span> mark saying what is odd about them,
-            and the count says how many are in what you are looking at. An end date shown as
-            <i>open-ended</i> is the state's own placeholder for "no fixed end" (12/31/2099, 01/01/2099
-            or 12/31/9999); hover it for the date as recorded, which is also what the CSV export carries.
-            On an Expired record the same placeholder reads <i>ended, date not recorded</i>: the record
-            has left the state's Active list, but the state never replaced the placeholder with a date.
-            Vendor names are shown with stray spaces and control characters tidied; the export keeps
-            the state's exact spelling.
-          </p>
-        </details>
-      </div>
-    </div>
-    <div class="updated" id="updated" hidden></div>
+<div class="app">
+<header id="top">
+  <h1>Nebraska State Contracts &amp; Purchase Orders</h1>
+  <div class="head-side">
+    <button type="button" class="linkish" id="about-open">How this page works</button>
+    <span class="updated" id="updated" hidden></span>
   </div>
   <div class="gap-note" id="gaps" hidden></div>
 </header>
 
-<!-- One landmark for the tool itself, so a screen reader can jump past the header's
-     paragraphs and links to it, and the skip link above has somewhere to land. -->
-<main id="main" tabindex="-1">
+<main>
 
-<div class="controls">
-  <div class="control-group search-group">
-    <div class="field">
-      <label for="q">Search vendors or document numbers</label>
-      <input id="q" type="search" placeholder="e.g. amazon, fisher scientific, 4800185035" autocomplete="off">
-    </div>
-    <div class="field also">
-      <label for="indesc">Also search</label>
-      <!-- Side by side again since Dec 2026: the exports moved to the status bar
-           and the amount and year boxes under More filters, so this row has room. -->
-      <div class="checks">
-        <label class="check"><input type="checkbox" id="indesc"> descriptions</label>
-        <!-- Shown only on a build that carries the AI-summary index. Its own box,
-             not part of "descriptions": a reader decides to search a model's words. -->
-        <label class="check" id="inai-field" hidden title="AI-generated summaries: a local model's reading of the document, which can be wrong. Rows found only through one are marked AI."><input type="checkbox" id="inai"> AI summaries</label>
-      </div>
-    </div>
+<!-- The filters, always in view beside the records (Dec 2026, design A). On a phone
+     the Filters button opens them over the page. -->
+<section class="rail" id="rail" aria-label="Filters">
+  <div class="rail-head">
+    <h2 id="filters-title" tabindex="-1">Filters</h2>
+    <button id="reset" type="button" class="linkish">Reset</button>
   </div>
-  <!-- Phones only: everything but the search sits behind this, so the first record
-       is on the first screen (Dec 2026: it started about 1,330px down at 390x844).
-       Its count says how many filters are set while they are out of sight. -->
-  <button type="button" id="filters-toggle" aria-expanded="false" aria-controls="filters">Filters<span id="filters-n"></span></button>
-  <div class="filters" id="filters">
-  <div class="control-group">
-    <div class="field">
-      <label for="type">Type</label>
-      <select id="type"><option value="">All</option></select>
+  <!-- Type and Status offer three answers each, so every answer is on the page. The
+       selects still hold the values: every reader of these filters, Reset and the link
+       loader go on asking them, as with Agency below, and radios() draws the buttons
+       from their options. -->
+  <fieldset id="type-set"><legend>Type</legend></fieldset>
+  <select id="type" hidden><option value="">All</option></select>
+  <fieldset id="status-set"><legend>Status</legend></fieldset>
+  <select id="status" hidden><option value="">All</option></select>
+  <div class="field">
+    <label for="entity-q">Agency</label>
+    <div class="combo">
+      <input id="entity-q" type="text" placeholder="All, or type DOT, UNL" autocomplete="off"
+             role="combobox" aria-expanded="false" aria-controls="entity-list"
+             aria-autocomplete="list">
+      <ul id="entity-list" role="listbox" aria-label="Agencies" hidden></ul>
     </div>
-    <div class="field">
-      <label for="status">Status</label>
-      <select id="status"><option value="">All</option></select>
-    </div>
-    <div class="field">
-      <label for="entity-q">Agency</label>
-      <div class="combo">
-        <input id="entity-q" type="text" placeholder="All" autocomplete="off"
-               role="combobox" aria-expanded="false" aria-controls="entity-list"
-               aria-autocomplete="list">
-        <ul id="entity-list" role="listbox" aria-label="Agencies" hidden></ul>
-      </div>
-      <!-- The filter itself. Every reader of this control still asks the select
-           for its value, and its options are indices into meta.entities, so the
-           box above only has to keep this in step. -->
-      <select id="entity" hidden><option value="">All</option></select>
-    </div>
-    <div class="field">
-      <label for="when">When</label>
-      <!-- Counted from the day of the data; start() puts that date in the title. The
-           first group is this site's own observations (firstseen.bin, changes.json) and
-           is offered only once they load; the second is the state's own dates. -->
-      <select id="when">
-        <option value="">Any time</option>
-        <optgroup label="Seen by the nightly scrape" id="when-seen" hidden disabled>
-          <option value="new1">New, last night</option>
-          <option value="new7">New, last 7 days</option>
-          <option value="new30">New, last 30 days</option>
-          <option value="amt7">Amount changed, last 7 days</option>
-          <option value="amt30">Amount changed, last 30 days</option>
-        </optgroup>
-        <optgroup label="The state's dates">
-          <option value="began30">Began, last 30 days</option>
-          <option value="began90">Began, last 90 days</option>
-          <option value="ends30">Ends, next 30 days</option>
-          <option value="ends90">Ends, next 90 days</option>
-          <option value="ends180">Ends, next 180 days</option>
-        </optgroup>
-      </select>
-    </div>
+    <!-- The filter itself. Every reader of this control still asks the select
+         for its value, and its options are indices into meta.entities, so the
+         box above only has to keep this in step. -->
+    <select id="entity" hidden><option value="">All</option></select>
   </div>
-  <!-- The filters a reader reaches for less often (Dec 2026 "the page is very busy").
-       Never silent about what it holds: its summary names every filter set inside,
-       so a shared link that sets one still shows it with the panel shut. -->
-  <details class="more" id="more">
-    <summary id="more-sum">More filters<span id="more-n"></span></summary>
-    <div class="more-body">
-  <div class="control-group">
-    <div class="field">
-      <label for="min">Min $</label>
-      <input id="min" class="num" type="number" placeholder="0" inputmode="numeric">
+  <fieldset>
+    <legend>Amount</legend>
+    <div class="pair">
+      <input id="min" type="number" placeholder="Min $" inputmode="numeric" aria-label="Minimum amount in dollars">
+      <input id="max" type="number" placeholder="Max $" inputmode="numeric" aria-label="Maximum amount in dollars">
     </div>
-    <div class="field">
-      <label for="max">Max $</label>
-      <input id="max" class="num" type="number" placeholder="any" inputmode="numeric">
+  </fieldset>
+  <fieldset>
+    <legend>Year it begins</legend>
+    <!-- 2014, not the earliest year in the data. A record beginning in 1977 does
+         exist, but the state's database only ever loaded documents still active
+         on 1 Jan 2014, so a filter starting earlier returns a handful of
+         survivors and reads as though the state barely spent: 2013 holds 5,135
+         rows against 2014's 46,701. The placeholder should not invite that. -->
+    <div class="pair">
+      <input id="y0" type="number" placeholder="2014" inputmode="numeric" aria-label="Begins from year">
+      <input id="y1" type="number" placeholder="2030" inputmode="numeric" aria-label="Begins through year">
     </div>
+  </fieldset>
+  <div class="field">
+    <label for="when">New, changed or ending</label>
+    <!-- Counted from the day of the data; start() puts that date in the title. The
+         first group is this site's own observations (firstseen.bin, changes.json) and
+         is offered only once they load; the second is the state's own dates. -->
+    <select id="when">
+      <option value="">Any time</option>
+      <optgroup label="Seen by the nightly scrape" id="when-seen" hidden disabled>
+        <option value="new1">New, last night</option>
+        <option value="new7">New, last 7 days</option>
+        <option value="new30">New, last 30 days</option>
+        <option value="amt7">Amount changed, last 7 days</option>
+        <option value="amt30">Amount changed, last 30 days</option>
+      </optgroup>
+      <optgroup label="The state's dates">
+        <option value="began30">Began, last 30 days</option>
+        <option value="began90">Began, last 90 days</option>
+        <option value="ends30">Ends, next 30 days</option>
+        <option value="ends90">Ends, next 90 days</option>
+        <option value="ends180">Ends, next 180 days</option>
+      </optgroup>
+    </select>
   </div>
-  <div class="control-group">
-    <div class="field">
-      <label for="y0">Begins from</label>
-      <!-- 2014, not the earliest year in the data. A record beginning in 1977 does
-           exist, but the state's database only ever loaded documents still active
-           on 1 Jan 2014, so a filter starting earlier returns a handful of
-           survivors and reads as though the state barely spent: 2013 holds 5,135
-           rows against 2014's 46,701. The placeholder should not invite that. -->
-      <input id="y0" class="yr" type="number" placeholder="2014" inputmode="numeric">
-    </div>
-    <div class="field">
-      <label for="y1">Begins through</label>
-      <input id="y1" class="yr" type="number" placeholder="2030" inputmode="numeric">
-    </div>
+  <div class="field" id="descfield" hidden>
+    <label for="desc">Description</label>
+    <select id="desc">
+      <option value="">All records</option>
+      <option value="1">Has one</option>
+      <option value="0">Has none</option>
+    </select>
   </div>
-  <div class="control-group">
-    <div class="field" id="descfield" hidden>
-      <label for="desc">Description</label>
-      <select id="desc">
-        <option value="">All records</option>
-        <option value="1">Has one</option>
-        <option value="0">Has none</option>
-      </select>
-    </div>
-    <div class="field">
-      <label for="baddates">Data quality</label>
-      <label class="check"><input type="checkbox" id="baddates"> ends before it begins</label>
-    </div>
+  <label class="check"><input type="checkbox" id="baddates"> Ends before it begins</label>
+  <p class="rail-note">
+    Years before 2014 are sparse because the state loaded only documents still active on
+    1 January 2014, not because less was spent.
+  </p>
+  <button type="button" class="btn-primary" id="filters-done">Show records</button>
+</section>
+
+<section class="list" id="list" aria-label="Records">
+<div class="find">
+  <div class="field">
+    <label for="q">Search vendors or document numbers</label>
+    <input id="q" type="search" placeholder="e.g. amazon, fisher scientific, 4800185035" autocomplete="off">
   </div>
-    </div>
-  </details>
-  <button id="reset" type="button">Reset</button>
+  <div class="also" role="group" aria-labelledby="also-what">
+    <span class="what" id="also-what">Also search</span>
+    <label class="check"><input type="checkbox" id="indesc"> descriptions</label>
+    <!-- Shown only on a build that carries the AI-summary index. Its own box,
+         not part of "descriptions": a reader decides to search a model's words. -->
+    <label class="check" id="inai-field" hidden title="AI-generated summaries: a local model's reading of the document, which can be wrong. Rows found only through one are marked AI."><input type="checkbox" id="inai"> AI summaries</label>
   </div>
 </div>
-
 
 <div class="status" id="status-bar">
   <!-- A live region, because the count and total are the page's answer to every
@@ -792,10 +668,42 @@
        sentence is rewritten each time and half of it read alone says nothing. -->
   <span id="count" role="status" aria-atomic="true">Loading data…</span>
   <span id="exp" hidden><span id="exp-text"></span><button id="exp-cancel" type="button">Cancel</button></span>
+</div>
+
+<!-- What can be done with the list. On a phone this is the bar along the bottom. -->
+<div class="tools" role="group" aria-label="Tools">
+  <!-- Phones only. Its count says how many filters are set while they are out of sight. -->
+  <button type="button" id="filters-toggle" aria-expanded="false" aria-controls="rail">Filters<span id="filters-n"></span></button>
+  <!-- The order was a click on a column header until the records became two lines
+       each (Dec 2026). Every column and both directions are still here, said in words;
+       the values are sortKey:sortDir. -->
+  <span class="tool sorting">
+    <label for="sort">Sort</label>
+    <select id="sort">
+      <option value="2:-1">Amount, largest first</option>
+      <option value="2:1">Amount, smallest first</option>
+      <option value="3:-1">Begins, latest first</option>
+      <option value="3:1">Begins, earliest first</option>
+      <option value="4:-1">Ends, latest first</option>
+      <option value="4:1">Ends, earliest first</option>
+      <option value="8:-1">First seen, newest first</option>
+      <option value="8:1">First seen, undated first</option>
+      <option value="1:1">Vendor, A to Z</option>
+      <option value="1:-1">Vendor, Z to A</option>
+      <option value="6:1">Agency, A to Z</option>
+      <option value="6:-1">Agency, Z to A</option>
+      <option value="0:1">Document #, low to high</option>
+      <option value="0:-1">Document #, high to low</option>
+      <option value="7:1">Type, A to Z</option>
+      <option value="7:-1">Type, Z to A</option>
+      <option value="5:1">Status, active first</option>
+      <option value="5:-1">Status, expired first</option>
+    </select>
+  </span>
   <!-- Records or their totals. Hidden until the data has loaded, since totals of
        nothing are no answer. The options carry the URL's by= values. -->
-  <span class="view-by" id="view-by" hidden>
-    <label for="by">Show</label>
+  <span class="tool" id="view-by" hidden>
+    <label for="by"><span class="long">Show</span><span class="short">Totals</span></label>
     <select id="by" aria-controls="totals">
       <option value="">Records</option>
       <option value="vendor">Totals by vendor</option>
@@ -804,14 +712,12 @@
       <option value="year">Totals by year begun</option>
     </select>
   </span>
-  <!-- Beside the count they export, rather than in the filter bar (Dec 2026). -->
-  <span class="exports">
-    <button id="csv" type="button" class="btn-primary" title="Every filtered row, with a shareable link back to this page">Export CSV</button>
+  <button type="button" id="dl-toggle" aria-expanded="false" aria-controls="exports">Download</button>
+  <span class="exports" id="exports">
+    <button id="csv" type="button" title="Every filtered row, with a shareable link back to this page">Export CSV</button>
     <button id="csv-src" type="button" title="Same, but with each document's own address on the state's site — needs an extra download">CSV with source links</button>
   </span>
 </div>
-
-<div id="detail" role="region" aria-live="polite" aria-label="Document description" hidden></div>
 
 <div id="totals" role="region" aria-label="Totals" hidden></div>
 
@@ -820,32 +726,106 @@
   <div class="bar" id="bar-track"><i id="bar"></i></div>
 </div>
 
+<!-- Laid out as two lines a record, so the roles are written out: a table whose rows are
+     display: grid is no longer a table to some screen readers. The column names are
+     there for them only. -->
 <div id="scroller" hidden>
-  <table>
-    <thead><tr>
-      <th data-k="0"><button type="button" class="sort">Document # <span class="ind"></span></button></th>
-      <th data-k="7"><button type="button" class="sort">Type <span class="ind"></span></button></th>
-      <th data-k="1"><button type="button" class="sort">Vendor <span class="ind"></span></button></th>
-      <th data-k="2" class="amt"><button type="button" class="sort">Amount <span class="ind"></span></button></th>
-      <th data-k="3"><button type="button" class="sort">Begins <span class="ind"></span></button></th>
-      <th data-k="4"><button type="button" class="sort">Ends <span class="ind"></span></button></th>
-      <th data-k="5"><button type="button" class="sort">Status <span class="ind"></span></button></th>
-      <th data-k="6"><button type="button" class="sort">Agency <span class="ind"></span></button></th>
-      <th data-k="8" class="seen"><button type="button" class="sort" title="The date this site's nightly scrape first found the record; blank if it was already listed when the nightly began">First seen <span class="ind"></span></button></th>
+  <table role="table" aria-label="Records">
+    <thead class="vh" role="rowgroup"><tr role="row">
+      <th role="columnheader">Document #</th>
+      <th role="columnheader">Type</th>
+      <th role="columnheader">Vendor</th>
+      <th role="columnheader">Amount</th>
+      <th role="columnheader">Begins</th>
+      <th role="columnheader">Ends</th>
+      <th role="columnheader">Status</th>
+      <th role="columnheader">Agency</th>
+      <th role="columnheader">First seen</th>
     </tr></thead>
-    <tbody id="rows" tabindex="-1"></tbody>
+    <tbody id="rows" role="rowgroup" tabindex="-1"></tbody>
   </table>
   <div class="empty" id="empty" hidden>No records match those filters.</div>
 </div>
 
-<pre id="report" hidden></pre>
-
 <!-- What a focused row does, read after its cells (aria-describedby on each row). -->
 <p id="row-hint" hidden>Press Enter to show this record's documents and description.</p>
+</section>
+
+<section class="pane" id="pane" aria-label="Record details">
+<div id="detail" role="region" aria-live="polite" aria-label="Open record" hidden></div>
+
+<!-- The lede and the whole explainer. Behind a "How this page works" disclosure above
+     the table until Dec 2026; here it is beside the records until one is opened. -->
+<div id="about">
+  <div class="pane-top">
+    <h2 id="about-title" tabindex="-1">About these records</h2>
+    <button type="button" id="about-close">Close</button>
+  </div>
+  <p>
+    Scraped from the <a href="https://statecontracts.nebraska.gov/" target="_blank" rel="noopener">Nebraska State Contracts Database</a>
+    and rebuilt as one searchable page. Covers all state agencies, boards and commissions,
+    plus the University of Nebraska and Nebraska State College systems. The state's database
+    holds only documents that were still active on 1 January 2014, so earlier years are
+    sparse for that reason rather than because less was spent.
+  </p>
+  <h3>How this page works</h3>
+  <p>
+    Click any row for that document's description — the state's own words, lifted from the
+    filing and never rewritten. Not every record has one; the Description filter shows which do.
+  </p>
+  <p>
+    The search box looks in vendor names and document numbers. Punctuation, spacing and
+    word order do not matter: <i>je dunn</i> also finds J.E. DUNN, and <i>john smith</i>
+    finds SMITH, JOHN W. Spellings are found together, not merged — each stays its own
+    vendor in the table and the export. The Agency box also answers to names in everyday
+    use, such as DOT, DHHS and UNL, and fills in the state's own. <i>New, changed
+    or ending</i> counts the state's dates from the date this data was last updated, not from today, and leaves
+    out records with no date to count.
+  </p>
+  <p>
+    Tick <i>descriptions</i> to search the state's own words as well, and <i>AI summaries</i>
+    to search those too. Vendor and topic words then work together: <i>kiewit bridge</i>
+    finds Kiewit's records that mention a bridge. A word finds the words it starts, and a
+    plural finds its singular, so <i>tasers</i> also finds <i>taser</i>. A record found only
+    through its AI summary is marked <span class="aimatch" aria-hidden="true">AI</span>:
+    the summary is a computer model's reading of the document, not the state's words, and
+    can be wrong, so check the document before relying on it.
+  </p>
+  <p>
+    <i>First seen</i> is the date this site's nightly scrape first found a record, not a
+    date the state publishes: the record appeared on the state's site some time after the
+    previous night's scrape. It is blank for records that were already listed when the
+    nightly began on 11 September 2026. The <i>New, changed or ending</i> box finds new records and amounts the
+    state changed; a record first found already ended is not counted as new. Click a row
+    for every change recorded to it, and follow the
+    <a href="feed.xml">RSS feed</a> for one entry a night.
+  </p>
+  <p>
+    Document numbers link to the original PDF on the state's servers at
+    statecontracts.nebraska.gov. Some records publish several documents — amendments,
+    renewals, the signed contract — and clicking the row lists all of them. Those files
+    are served by the state, not copied here, so a link will not open while that
+    service is down.
+  </p>
+  <p>
+    Amounts and dates are the state's, exactly as published, and every total on this page
+    adds them up as they are — including the few that cannot be right as they stand: negative
+    amounts, records that end before they begin, and years such as 3011. Those rows carry a
+    <span class="odd-flag" aria-hidden="true">⚠&#xFE0E;</span> mark saying what is odd about them,
+    and the count says how many are in what you are looking at. An end date shown as
+    <i>open-ended</i> is the state's own placeholder for "no fixed end" (12/31/2099, 01/01/2099
+    or 12/31/9999); hover it for the date as recorded, which is also what the CSV export carries.
+    On an Expired record the same placeholder reads <i>ended, date not recorded</i>: the record
+    has left the state's Active list, but the state never replaced the placeholder with a date.
+    Vendor names are shown with stray spaces and control characters tidied; the export keeps
+    the state's exact spelling.
+  </p>
+</div>
+</section>
 
 </main>
 
-<footer>
+<footer id="foot">
   Created by <a href="https://diepjustin.github.io/">Justin Diep</a>.
   Public records from the Nebraska Department of Administrative Services, published under
   <a href="https://nebraskalegislature.gov/laws/statutes.php?statute=84-602.04" target="_blank" rel="noopener">Neb. Rev. Stat. § 84-602.04</a>.
@@ -853,6 +833,9 @@
   shows up the night it appears; an expired record keeps the values it had when last collected. <a href="https://github.com/diepjustin/ne-contracts/blob/main/docs/DATA.md#caveats-worth-knowing-before-you-quote-it" target="_blank" rel="noopener">What is in this data, and what is not</a>.
   New records and changed amounts, one entry a night: <a href="feed.xml">RSS feed</a>.
 </footer>
+</div>
+
+<pre id="report" hidden></pre>
 
 <script>
 (function () {
@@ -862,12 +845,13 @@
   // staging/ is this same file with "../" here, and nothing else changed.
   var BASE = "";
 
-  // A row's height, which the virtualised table depends on being exact: 38px
-  // as a table row (the min-width: 721px rule on its cells), CARD_H as a phone
-  // card (see the second max-width: 720px rule). Re-read whenever the window
-  // crosses that width, and checked against a drawn row by measureRow().
-  var TABLE_ROW_H = 38, CARD_H = 70, BUF = 8;
-  var narrow = window.matchMedia ? window.matchMedia("(max-width: 720px)") : null;
+  // A row's height, which the virtualised table depends on being exact:
+  // TABLE_ROW_H for the two-line row, CARD_H for a phone's card, both set in
+  // the stylesheet on #scroller tr[data-row]. `narrow` is the query the
+  // stylesheet's phone rules use, word for word. Re-read whenever the window
+  // crosses it, and checked against a drawn row by measureRow().
+  var TABLE_ROW_H = 56, CARD_H = 94, BUF = 8;
+  var narrow = window.matchMedia ? window.matchMedia("(max-width: 860px), (max-height: 540px)") : null;
   var ROW_H = narrow && narrow.matches ? CARD_H : TABLE_ROW_H;
   function rowHeight() { ROW_H = narrow && narrow.matches ? CARD_H : TABLE_ROW_H; }
 
@@ -963,44 +947,37 @@
   var $ = function (id) { return document.getElementById(id); };
   var scroller = $("scroller"), tbody = $("rows");
 
-  // The table scrolls inside the viewport; the page itself does not. That was
-  // expressed as height: calc(100vh - 218px), where 218 stood for the header,
-  // the controls and the status bar added up -- true of one viewport width on
-  // one day. The controls wrap at narrower widths and the header grew when it
-  // gained the explainer, so by 22 Aug 2026 the deployed table overran the
-  // window by 122px at 1280x800 and the whole page scrolled.
-  //
-  // Measure instead of assuming. The detail panel sits above the scroller in
-  // the DOM, so opening it moves the top and this covers that too, which is
-  // what the has-detail rules were hand-computing.
-  //
-  // Not called from render(): render() runs on every scroll event, and this
-  // reads layout and then writes to it, which is a forced reflow per frame.
-  // Height only changes when the window resizes or the panel opens or shuts.
-  function fitScroller() {
-    // The totals take the table's place and its height (see setView()).
-    var box = scroller.hidden ? $("totals") : scroller;
-    if (box.hidden) return;
-    var top = box.getBoundingClientRect().top;
-    // The footer sits below the table. Leaving it out of the sum fills the
-    // window with rows and hides the attribution behind a page scroll.
-    var foot = document.querySelector("footer");
-    var below = foot ? foot.getBoundingClientRect().height : 0;
-    // On a phone the controls fill more than a screen and are not pinned, so
-    // the table is reached by scrolling the page anyway; once there it should
-    // fill most of the screen, not show three cards in a 220px strip.
-    var floor = narrow && narrow.matches
-      ? Math.max(MIN_TABLE_H, Math.round(window.innerHeight * 0.8)) : MIN_TABLE_H;
-    box.style.height =
-      Math.max(floor, window.innerHeight - top - below) + "px";
+  // The filters, the open record and the explainer each cover a phone's screen
+  // while open. What is behind one must be out of reach as well as out of
+  // sight, or Tab and a screen reader wander through a page nobody can see.
+  // On a wider window all of them sit beside the list and nothing is inert.
+  function syncSheets() {
+    var b = document.body.classList, small = !!(narrow && narrow.matches);
+    if (!small) { b.remove("filters-open"); b.remove("dl-open"); }
+    var filters = b.contains("filters-open");
+    var pane = small && !filters && (b.contains("has-detail") || b.contains("about-open"));
+    b.toggle("sheet", filters || pane);
+    ["top", "list", "foot"].forEach(function (id) { $(id).inert = filters || pane; });
+    $("rail").inert = pane;
+    $("pane").inert = filters;
+    $("filters-toggle").setAttribute("aria-expanded", String(filters));
+    $("dl-toggle").setAttribute("aria-expanded", String(b.contains("dl-open")));
   }
 
-  // Below this the table is not worth showing and the reader is better served
-  // by scrolling the page to reach it. That scroll only reaches it because
-  // .controls stops being sticky wherever it would not leave this much room
-  // under itself -- see the @media rule after .controls. Pinned, the bar
-  // followed the scroll down, and at 375x667 no row could reach the screen.
-  var MIN_TABLE_H = 220;
+  function openFilters(on) {
+    document.body.classList.toggle("filters-open", on);
+    syncSheets();
+    $(on ? "filters-title" : "filters-toggle").focus();
+  }
+
+  function openAbout(on) {
+    if (on && picked >= 0) closeDetail();
+    document.body.classList.toggle("about-open", on);
+    syncSheets();
+    if (on) { $("pane").scrollTop = 0; $("about-title").focus({ preventScroll: true }); }
+    else $("about-open").focus();
+  }
+
   var PAGE = location.origin + location.pathname;
 
   var fmtMoney = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 });
@@ -1848,30 +1825,42 @@
   // What the last apply() filtered and sorted by, and how many rows it kept.
   var lastKey = null, lastCount = -1;
 
-  // What More filters holds and how many filters the phone's Filters button
-  // hides, said on the controls themselves. Both panels can be shut while a
-  // filter in them is set (a shared link, a reader who closed it), and a count
-  // read as the whole database when it is not is exactly the misquote this page
-  // exists to prevent. (Dec 2026 redesign.)
+  // The radio buttons for a filter whose select holds the value: one per option,
+  // so a new status or type the state adds gets a button without a change here.
+  function radios(id) {
+    var select = $(id), set = $(id + "-set");
+    Array.prototype.forEach.call(select.options, function (o) {
+      var label = document.createElement("label"), input = document.createElement("input");
+      label.className = "check";
+      input.type = "radio";
+      input.name = id + "-pick";
+      input.value = o.value;
+      input.addEventListener("change", function () {
+        select.value = input.value;
+        select.dispatchEvent(new Event("change"));
+      });
+      label.appendChild(input);
+      label.appendChild(document.createTextNode(o.textContent));
+      set.appendChild(label);
+    });
+  }
+
+  // How many filters are set, said on the phone's Filters button: they are out
+  // of sight there, and a count read as the whole database when it is not is
+  // exactly the misquote this page exists to prevent. (Dec 2026 redesign.)
+  // The radios follow their selects here too, because Reset and a link set the
+  // select and assigning .value fires nothing.
   function showFilterSummary() {
-    var parts = [];
-    function money(v) { var n = Number(v); return "$" + (isFinite(n) ? n.toLocaleString("en-US") : v); }
-    var mn = $("min").value.trim(), mx = $("max").value.trim();
-    var y0 = $("y0").value.trim(), y1 = $("y1").value.trim();
-    if (mn) parts.push("min " + money(mn));
-    if (mx) parts.push("max " + money(mx));
-    if (y0 && y1) parts.push("begins " + y0 + "–" + y1);
-    else if (y0) parts.push("begins from " + y0);
-    else if (y1) parts.push("begins through " + y1);
-    // Inert on a build without descsrc.bin (see showState), so not counted there.
-    if ($("desc").value && !$("descfield").hidden) parts.push($("desc").value === "1" ? "has a description" : "no description");
-    if ($("baddates").checked) parts.push("ends before it begins");
-    $("more-n").textContent = parts.length ? "· " + parts.join(", ") : "";
-    $("more-sum").title = parts.length ? "Set here: " + parts.join(", ") : "";
-    $("more").classList.toggle("set", parts.length > 0);
-    var n = parts.length;
+    var n = 0;
+    ["min", "max", "y0", "y1"].forEach(function (id) { if ($(id).value.trim()) n++; });
     ["type", "status", "entity", "when"].forEach(function (id) { if ($(id).value) n++; });
+    // Inert on a build without descsrc.bin (see showState), so not counted there.
+    if ($("desc").value && !$("descfield").hidden) n++;
+    if ($("baddates").checked) n++;
     $("filters-n").textContent = n ? " (" + n + " set)" : "";
+    ["type", "status"].forEach(function (id) {
+      $(id + "-set").querySelectorAll("input").forEach(function (r) { r.checked = r.value === $(id).value; });
+    });
   }
 
   function apply() {
@@ -2022,11 +2011,14 @@
   // which is likely a typo for a far smaller figure. A reader quoting "$X in
   // contracts" should see when one row is most of X. (audit, Dec 2026)
   var DOMINANT_SHARE = 0.25;
+  // Each qualifier of the total is drawn on its own line, where a dot would
+  // dangle; it stays in the text, which is what gets copied.
+  var SEP = '<span class="sep"> · </span>';
   function dominantNote(total, top) {
     if (view.length < 2 || top < 0 || !(total > 0)) return "";
     var share = amount[top] / total;
     if (!(share >= DOMINANT_SHARE)) return "";
-    return ' · <span class="oddnote" title="' + esc("The largest is " + docStr(top) + ", " + vname[vendorIdx[top]] + ", " +
+    return SEP + '<span class="oddnote" title="' + esc("The largest is " + docStr(top) + ", " + vname[vendorIdx[top]] + ", " +
       meta.entities[entityCol[top]] + ", " + fmtTotal.format(amount[top]) + ". Recorded amounts are often ceilings, and a few are " +
       "typos; check a dominant record against its document before quoting the total.") + '">' +
       Math.round(share * 100) + "% of it is one record; the other " +
@@ -2038,13 +2030,14 @@
     $("count").innerHTML =
       "<b>" + view.length.toLocaleString() + "</b> of " + N.toLocaleString() + " records" +
       (view.length ? " · <b>" + fmtTotal.format(total) + "</b> in recorded amounts" : "") +
-      (aiHits ? ' · <span class="oddnote" title="' + esc(AI_MATCH_TITLE) + '">' +
+      (aiHits ? SEP + '<span class="oddnote" title="' + esc(AI_MATCH_TITLE) + '">' +
                 aiHits.toLocaleString() + " found only in AI summaries</span>" : "") +
       dominantNote(total, top === undefined ? -1 : top) +
-      (odd ? ' · <span class="oddnote" title="Negative amounts, end dates before begin dates or ' +
+      (odd ? SEP + '<span class="oddnote" title="Negative amounts, end dates before begin dates or ' +
              'impossible years, as the state published them. Each such row is marked; see ' +
              '&quot;How this page works&quot;.">includes ' + odd.toLocaleString() + " row" +
              (odd === 1 ? "" : "s") + " with odd source values, counted as published</span>" : "");
+    $("filters-done").textContent = "Show " + view.length.toLocaleString() + " record" + (view.length === 1 ? "" : "s");
   }
 
   // ----------------------------------------------------------------- totals
@@ -2277,10 +2270,10 @@
   // a row of the table, so it shuts when the table goes.
   function setView() {
     var by = byMode();
-    if (by && !$("detail").hidden) closeDetail();
+    if (by && picked >= 0) closeDetail();
+    document.body.classList.toggle("by-totals", !!by);
     $("totals").hidden = !by;
     scroller.hidden = !!by;
-    fitScroller();
   }
 
   function armTotals() {
@@ -2308,15 +2301,14 @@
   }
 
   // Only the visible slice is in the DOM; spacer rows hold the scrollbar height.
-  // Row space under the sticky header, the list's full height, and how many
+  // Row space in the scroller, the list's full height, and how many
   // listed pixels one scrolled pixel covers. Under the cap a scrolled pixel is a
   // listed pixel. Over it, the spacers describe a shorter track and every scroll
   // position maps onto the real list through `scale` -- the scrollbar then
   // covers all 778k rows at the cost of each pixel of dragging covering more
   // than one row.
   function trackMetrics() {
-    var thead = scroller.querySelector("thead");
-    var h = (scroller.clientHeight || window.innerHeight) - (thead ? thead.offsetHeight : 0);
+    var h = scroller.clientHeight || window.innerHeight;
     var full = view.length * ROW_H, scale = 1;
     if (full > MAX_H && MAX_H > h) scale = (full - h) / (MAX_H - h);
     return { h: h, full: full, scale: scale };
@@ -2330,9 +2322,6 @@
     var top = scroller.scrollTop;
     // On the very first paint the scroller was just unhidden and layout has not
     // flushed, so clientHeight reads 0 and we would render only BUF rows.
-    // Less the sticky header, which sits inside the scroller: rows only ever
-    // show under it. Counting it as row space left the last rows a header's
-    // height below the reachable bottom (audit F3).
     var m = trackMetrics(), h = m.h, full = m.full, scale = m.scale;
     var at = scale > 1 ? Math.min(top * scale, Math.max(0, full - h)) : top;
 
@@ -2356,7 +2345,7 @@
     var track = scale > 1 ? MAX_H : full;
 
     var html = "";
-    if (lead > 0) html += '<tr style="height:' + lead + 'px"></tr>';
+    if (lead > 0) html += '<tr aria-hidden="true" style="height:' + lead + 'px"></tr>';
 
     for (var i = startRow; i < stop; i++) {
       var id = view[i], t = typeCol[id];
@@ -2365,13 +2354,13 @@
       // nested-interactive). Nor aria-expanded, which a row may carry only in a
       // treegrid. The hint says what Enter does, the open row is aria-current, and the
       // panel it opens is a live region that reads itself out.
-      html += '<tr data-row="' + id + '"' + (id === picked ? ' class="picked" aria-current="true"' : '') +
+      html += '<tr role="row" data-row="' + id + '"' + (id === picked ? ' class="picked" aria-current="true"' : '') +
         ((hasDesc || hasAi) ? ' tabindex="0" aria-describedby="row-hint"' : '') + ">" +
         // One Tab stop per row, not two: where the row itself takes focus, its
         // link is left out of the Tab order (the panel Enter opens lists every
         // document, links included). Two stops per row made a keyboard reader
         // press Tab twice as often as there are rows (audit F8).
-        '<td class="doc"><a data-row="' + id + '" href="' + esc(permalink(id)) +
+        '<td role="cell" class="doc"><a data-row="' + id + '" href="' + esc(permalink(id)) +
           '" target="_blank" rel="noopener"' + ((hasDesc || hasAi) ? ' tabindex="-1"' : "") + ">" +
           highlight(docStr(id)) + "</a>" +
           (oddCol[id] ? '<span class="odd-flag" data-extra role="img" aria-label="Source oddity: ' +
@@ -2381,31 +2370,32 @@
           // vendor cell clips a long name and the mark with it.
           (aiOnly && aiOnly.has(id) ? '<span class="aimatch" data-extra role="img" aria-label="' +
             esc(AI_MATCH_TITLE) + '" title="' + esc(AI_MATCH_TITLE) + '">AI</span>' : "") + "</td>" +
-        '<td class="ty" title="' + esc(meta.types[t]) + '">' +
+        '<td role="cell" class="ty" title="' + esc(meta.types[t]) + '">' +
           esc(shortType(meta.typeGroups[t])) + "</td>" +
-        '<td class="vendor">' + markRanges(vname[vendorIdx[id]],
+        '<td role="cell" class="vendor" title="' + esc(vname[vendorIdx[id]]) + '">' + markRanges(vname[vendorIdx[id]],
           vplan ? vendorRanges(vlow[vendorIdx[id]], vplan) ||
                   (tplanShown && planRanges(tplanShown, vlow[vendorIdx[id]], vendorIdx[id])) : null) +
           "</td>" +
-        '<td class="amt">' + fmtMoney.format(amount[id]) + "</td>" +
-        '<td class="dt begin">' + fmtDate(begin[id]) + "</td>" +
-        '<td class="dt end"' + (isOpenEnded(end[id]) ? ' title="' + esc(endTitle(end[id])) + '"' : "") +
+        '<td role="cell" class="amt">' + fmtMoney.format(amount[id]) + "</td>" +
+        '<td role="cell" class="dt begin">' + fmtDate(begin[id]) + "</td>" +
+        '<td role="cell" class="dt end' + (isOpenEnded(end[id]) && statusCol[id] !== 0 ? " nodate" : "") + '"' +
+          (isOpenEnded(end[id]) ? ' title="' + esc(endTitle(end[id])) + '"' : "") +
           ">" + endShown(end[id], statusCol[id] !== 0) + "</td>" +
-        '<td class="st"><span class="pill ' + (statusCol[id] === 0 ? "active" : "expired") + '">' +
+        '<td role="cell" class="st"><span class="pill ' + (statusCol[id] === 0 ? "active" : "expired") + '">' +
           esc(meta.statuses[statusCol[id]]) + "</span></td>" +
-        '<td class="ag">' + esc(meta.entities[entityCol[id]]) + "</td>" +
-        '<td class="seen"' + (firstSeen && firstSeen[id] & FIRST_ENDED
+        '<td role="cell" class="ag" title="' + esc(meta.entities[entityCol[id]]) + '">' + esc(meta.entities[entityCol[id]]) + "</td>" +
+        '<td role="cell" class="seen"' + (firstSeen && firstSeen[id] & FIRST_ENDED
           ? ' title="First found already ended: the state listed it as Expired when this site first saw it"' : "") +
           ">" + seenCell(id) + "</td>" +
         "</tr>";
     }
 
     var trail = Math.max(0, Math.round(track - lead - body));
-    if (trail > 0) html += '<tr style="height:' + trail + 'px"></tr>';
+    if (trail > 0) html += '<tr aria-hidden="true" style="height:' + trail + 'px"></tr>';
 
     // Every scroll replaces the rows, and the focused one with them, which dropped a
     // keyboard reader at the top of the document: Tab onto a row near the bottom edge
-    // scrolls it into view, and Enter opens the panel, which shrinks the scroller.
+    // scrolls it into view.
     // Put focus back on the same row, or its link, if it is still drawn.
     var had = document.activeElement, keep = null;
     if (had && had !== tbody && tbody.contains(had)) {
@@ -2899,8 +2889,8 @@
     picked = -1;
     $("detail").hidden = true;
     document.body.classList.remove("has-detail");
-    fitScroller();
-    render();   // the scroller just grew back; refill the rows that gap exposed
+    syncSheets();
+    render();
     // Send focus back where it came from. render() has just replaced the row
     // element, so re-find it -- without this a keyboard reader is dropped at
     // the top of the document with no idea where they were.
@@ -3014,9 +3004,8 @@
       var box = $("detail-docs");
       if (!box || picked !== id || !documents.length) return;
 
-      // The panel is a fixed height and the description is what someone
-      // clicked to read, so a 25-document contract lists a few and says how
-      // many more there are. The state's own page, linked below, is the
+      // A 25-document contract lists a few and says how many more there are,
+      // so the list does not bury what comes after it. The state's own page, linked below, is the
       // complete list and the authoritative one.
       var SHOWN = 6;
       // Which document the description was read from, by its place in the
@@ -3048,13 +3037,7 @@
       var rest = documents.length - 1 - positions[positions.length - 1];
       if (rest > 0) html += '<div class="doc-more">and ' + rest + " more</div>";
 
-      box.innerHTML = '<div class="docs-head">' + documents.length +
-        " documents at statecontracts.nebraska.gov</div>" + html;
-      // The panel was measured before this list existed, so it is the wrong
-      // height until we say so -- same as the description path below.
-      fitScroller();
-      render();
-
+      box.innerHTML = "<h3>" + documents.length + " documents at statecontracts.nebraska.gov</h3>" + html;
       // The state's own page for this record, so a reader can check this list
       // against the source rather than taking ours for it.
       sourceListUrl(id).then(function (u) {
@@ -3062,8 +3045,6 @@
         $("detail-docs").insertAdjacentHTML("beforeend",
           '<a class="docs-all" href="' + esc(u) + '" target="_blank" rel="noopener">' +
           "See all " + documents.length + " on the state's site</a>");
-        fitScroller();
-        render();
       }, function () { /* the list above is still useful without it */ });
     }, function (e) {
       var box = $("detail-docs");
@@ -3091,20 +3072,21 @@
     return position === 0 ? "this record's document, " + docStr(id) : "";
   }
 
-  // The record's figures, in the panel as well as the row: on a phone the
-  // row is a card with no room for everything, and a reader who opened a row
-  // to quote it should not have to look back at the table for the amount.
+  // The record's figures, the amount first and largest: it is what a reader
+  // opens a record to quote, and they should not have to look back at the
+  // list for any of it.
   function factsLine(id) {
-    var e = end[id];
+    var e = end[id], b = fmtDate(begin[id]);
     var ends = isOpenEnded(e)
       ? '<span title="' + esc(endTitle(e)) + '">' + esc(endShown(e, statusCol[id] !== 0)) + "</span>"
-      : esc(fmtDate(e) || "—");
-    // "ends ended, date not recorded" would stutter: that phrase stands alone.
-    var endsPart = isOpenEnded(e) && statusCol[id] !== 0 ? ends : "ends " + ends;
-    return '<div class="facts"><b>' + esc(fmtMoney.format(amount[id])) + "</b> · begins " +
-      esc(fmtDate(begin[id]) || "—") + " · " + endsPart + ' · <span class="pill ' +
-      (statusCol[id] === 0 ? "active" : "expired") + '">' + esc(meta.statuses[statusCol[id]]) +
-      "</span></div>" +
+      : esc(fmtDate(e) || "no end date");
+    return '<div class="figure">' + esc(fmtMoney.format(amount[id])) + "</div>" +
+      "<div>" + esc(meta.entities[entityCol[id]]) + "</div>" +
+      '<div class="facts"><span class="pill ' + (statusCol[id] === 0 ? "active" : "expired") + '">' +
+      esc(meta.statuses[statusCol[id]]) + "</span>, " +
+      // "to ended, date not recorded" would stutter: that phrase stands alone.
+      (isOpenEnded(e) && statusCol[id] !== 0 ? "began " + esc(b || "on no recorded date") + "; "
+        : esc(b || "no begin date") + " to ") + ends + "</div>" +
       (oddCol[id] ? '<div class="oddity">The state published this record with ' +
         esc(oddityText(oddCol[id], begin[id], end[id])) +
         ". Shown and counted as published; check the source document before relying on it.</div>"
@@ -3129,37 +3111,59 @@
     }
     if (!parts.length && !ks.length) return "";
     var c = changeLog, list = ks.map(function (k) {
-      return "<li>" + esc(FIELD_NAMES[c.field[k]] + ": " + (c.from[k] || "(blank)") + " to " +
-        (c.to[k] || "(blank)") + ", seen " + longDay(isoDay(c.seen[k]))) + "</li>";
+      return "<li><span>" + esc(longDay(isoDay(c.seen[k]))) + "</span><div>" + esc(FIELD_NAMES[c.field[k]] +
+        ": " + (c.from[k] || "(blank)") + " to " + (c.to[k] || "(blank)")) + "</div></li>";
     }).join("");
-    return '<div class="history">' + parts.join("") +
-      (ks.length ? (parts.length ? ". " : "") + "Changes the nightly scrape recorded:" +
-        "<ul>" + list + "</ul>" : "") + "</div>";
+    return '<section class="history">' +
+      (ks.length ? "<h3>Changes the nightly scrape recorded</h3><ul>" + list + "</ul>" : "") +
+      (parts.length ? "<div>" + parts.join("") + ".</div>" : "") + "</section>";
+  }
+
+  // The clipboard is refused outside https and by some browsers' settings. The
+  // address itself is shown then, to be copied by hand, rather than a
+  // "Copied" that is not true.
+  function copyLink(url) {
+    var say = function (text) { if ($("detail-copied")) $("detail-copied").textContent = text; };
+    if (!navigator.clipboard) return say(url);
+    navigator.clipboard.writeText(url).then(function () { say("Link copied."); }, function () { say(url); });
   }
 
   function showDetail(id) {
     picked = id;
-    var el = $("detail"), t = typeCol[id];
-    var first = el.hidden;
+    var el = $("detail");
     el.hidden = false;
     document.body.classList.add("has-detail");
-    if (first) { fitScroller(); render(); }   // the scroller just shrank; drop the rows now off-screen
+    document.body.classList.remove("about-open");
     el.innerHTML =
-      '<button type="button" id="detail-close">Close</button>' +
-      '<div class="who"><b>' + esc(docStr(id)) + "</b> · " +
-      esc(vname[vendorIdx[id]]) + " · " + esc(meta.entities[entityCol[id]]) +
-      " · " + esc(shortType(meta.typeGroups[t])) + "</div>" +
+      '<div class="pane-top"><span class="who">' + esc(meta.typeGroups[typeCol[id]]) + " <b>" + esc(docStr(id)) +
+      '</b></span><button type="button" id="detail-close">Close</button></div>' +
+      "<h2>" + esc(vname[vendorIdx[id]]) + "</h2>" +
       factsLine(id) +
+      // The link carries the record's permalink until the state's own address
+      // for it lands, as the document number in the list does, so it works
+      // at once and copies as something that lasts.
+      '<div class="acts"><a class="btn-primary" id="detail-open" href="' + esc(permalink(id)) +
+        '" target="_blank" rel="noopener">' +
+        (viewPresent[id] ? "Open the state's document" : "Open the state's page") + "</a>" +
+        '<button type="button" id="detail-copy" title="A link to this record that anyone can open">Copy link</button>' +
+        '<span class="copied" id="detail-copied" role="status"></span></div>' +
+      '<section><h3>Description</h3><div class="words" id="detail-words">Loading…</div></section>' +
       historyLine(id) +
-      companyLine(id) +
       (hasDocuments(id)
-        ? '<div class="docs" id="detail-docs">' + docCount[id] +
-          ' documents at statecontracts.nebraska.gov</div>'
+        ? '<section class="docs" id="detail-docs"><h3>' + docCount[id] +
+          " documents at statecontracts.nebraska.gov</h3></section>"
         : "") +
-      '<div class="words" id="detail-words">Loading…</div>' +
-      (hasAi ? '<div class="ai-summary" id="detail-ai" hidden></div>' : "");
+      (hasAi ? '<div class="ai-summary" id="detail-ai" hidden></div>' : "") +
+      companyLine(id);
+    $("pane").scrollTop = 0;
     $("detail-close").addEventListener("click", closeDetail);
-    el.classList.toggle("has-docs", hasDocuments(id));
+    $("detail-copy").addEventListener("click", function () { copyLink(permalink(id)); });
+    syncSheets();
+    // On a phone the record covers the row that opened it.
+    if (narrow && narrow.matches) $("detail-close").focus();
+    sourceUrl(id).then(function (u) {
+      if (picked === id) $("detail-open").href = u;
+    }, function () { /* the permalink still gets there */ });
 
     // Fetched once and shared: the list, the description's source line and the
     // AI box all name documents out of it. A failure leaves the list saying so
@@ -3200,15 +3204,9 @@
         panel.className = "words none";
         panel.textContent = whyBlank(id);
       }
-      // The panel was sized while it still said "Loading…"; a 600-character
-      // description is taller than that and pushes the table down again.
-      fitScroller();
-      render();
     }, function (e) {
       if (picked !== id) return;
       $("detail-words").textContent = "Could not load the description — " + e.message;
-      fitScroller();
-      render();
     });
 
     // Not gated on whether this particular row has one -- hasAi only says the
@@ -3250,8 +3248,6 @@
         } else {
           panel.hidden = true;
         }
-        fitScroller();
-        render();
       }, function () {
         // Best-effort, like vendor groups: an AI summary is an enhancement,
         // not the reason the panel exists, so a fetch failure here just
@@ -3283,9 +3279,9 @@
     var group = vgroup[vendorIdx[id]];
     if (group < 0) return "";
     var totals = companyTotals();
-    return '<div class="company">' + esc(groupNames[group]) + " — " +
-      fmtMoney.format(totals.amount[group]) + " · " +
-      totals.records[group].toLocaleString() + " records · " +
+    return '<div class="company">' + esc(groupNames[group]) + ": " +
+      fmtMoney.format(totals.amount[group]) + " across " +
+      totals.records[group].toLocaleString() + " records and " +
       spellingsIn(group) + " spellings. <i>Grouped by us, not by the state.</i></div>";
   }
 
@@ -3451,23 +3447,6 @@
     comboOpen = true;
     comboActive = -1;
     $("entity-q").setAttribute("aria-expanded", "true");
-
-    // The Agency control sits at the end of the controls row, and the list is
-    // wider than it, so left-aligned it runs off the side of the window and
-    // clips the longest names -- which are the ones worth reading. Measure and
-    // hang it off the right edge instead when that would happen.
-    list.style.left = "0";
-    list.style.right = "auto";
-    if (list.getBoundingClientRect().right > document.documentElement.clientWidth - 8) {
-      list.style.left = "auto";
-      list.style.right = "0";
-      // On a phone there is no more room to the left than to the right: the
-      // box sits 19px in, the list is wider than the box, and hung off the
-      // right edge it ran 135px off the left of a 390px screen, cutting the
-      // start off every name. Slide it back until it is all on screen.
-      var cut = 8 - list.getBoundingClientRect().left;
-      if (cut > 0) list.style.right = -cut + "px";
-    }
   }
 
   function comboItems() {
@@ -3595,11 +3574,9 @@
       };
       var tr = focusTarget();
       var box = scroller.getBoundingClientRect();
-      var thead = scroller.querySelector("thead");
-      var under = box.top + (thead ? thead.offsetHeight : 0);
       if (tr) {
         var r = tr.getBoundingClientRect();
-        if (r.top >= under - 1 && r.bottom <= box.bottom + 1) return;   // already on screen
+        if (r.top >= box.top - 1 && r.bottom <= box.bottom + 1) return;   // already on screen
       }
       // Scroll so the target sits on the edge it was approached from, through the
       // same mapping render() uses, then draw and focus it.
@@ -3611,7 +3588,12 @@
     });
 
     document.addEventListener("keydown", function (ev) {
-      if (ev.key === "Escape" && picked >= 0) closeDetail();
+      if (ev.key !== "Escape") return;
+      var b = document.body.classList;
+      if (b.contains("dl-open")) { b.remove("dl-open"); syncSheets(); $("dl-toggle").focus(); }
+      else if (b.contains("filters-open")) openFilters(false);
+      else if (picked >= 0) closeDetail();
+      else if (b.contains("about-open")) openAbout(false);
     });
   }
 
@@ -4353,15 +4335,7 @@
     history.replaceState(null, "", PAGE + (q ? "?" + q : "") + location.hash);
   }
 
-  function showSortIndicator() {
-    document.querySelectorAll("thead .ind").forEach(function (s) { s.textContent = ""; });
-    document.querySelectorAll("thead th[aria-sort]").forEach(function (th) { th.removeAttribute("aria-sort"); });
-    var sorted = document.querySelector('thead th[data-k="' + sortKey + '"]');
-    if (sorted) {
-      sorted.querySelector(".ind").textContent = sortDir > 0 ? "↑" : "↓";
-      sorted.setAttribute("aria-sort", sortDir > 0 ? "ascending" : "descending");
-    }
-  }
+  function showSortIndicator() { $("sort").value = sortKey + ":" + sortDir; }
 
   // Turning description search on means fetching the index first, or the
   // first tick silently finds nothing. Shared by the checkbox and by a link
@@ -4402,12 +4376,13 @@
       return all.indexOf(g) === i;
     }).sort());
     fill($("status"), meta.statuses);
+    radios("type");
+    radios("status");
     fill($("entity"), meta.entities);
     armEntityCombo();
 
     $("load").hidden = true;
     scroller.hidden = false;
-    fitScroller();
     showUpdated();
     showGaps();
     showSortIndicator();
@@ -4425,19 +4400,21 @@
     $("indesc").addEventListener("change", function () { setSearchDesc($("indesc").checked); });
     $("inai-field").hidden = !aiSearchable();
     $("inai").addEventListener("change", function () { setSearchText(true, $("inai").checked); });
-    $("filters-toggle").addEventListener("click", function () {
-      var open = document.body.classList.toggle("filters-open");
-      this.setAttribute("aria-expanded", String(open));
-      fitScroller();
-    });
-    // More filters floats over the table on a wide screen, so it shuts the way
-    // the agency list does: a click elsewhere, or Escape back to its summary.
-    var more = $("more");
+    $("filters-toggle").addEventListener("click", function () { openFilters(true); });
+    $("filters-done").addEventListener("click", function () { openFilters(false); });
+    $("about-open").addEventListener("click", function () { openAbout(true); });
+    $("about-close").addEventListener("click", function () { openAbout(false); });
+    // The phone's Download menu shuts the way the agency list does: a click elsewhere.
     document.addEventListener("click", function (e) {
-      if (more.open && !(narrow && narrow.matches) && !more.contains(e.target)) more.open = false;
+      var open = document.body.classList;
+      open.toggle("dl-open", $("dl-toggle").contains(e.target) && !open.contains("dl-open"));
+      syncSheets();
     });
-    more.addEventListener("keydown", function (e) {
-      if (e.key === "Escape" && more.open) { more.open = false; $("more-sum").focus(); }
+    $("sort").addEventListener("change", function () {
+      var to = $("sort").value.split(":");
+      sortKey = +to[0];
+      sortDir = +to[1];
+      apply();
     });
     $("csv").addEventListener("click", exportPermalinks);
     $("csv-src").addEventListener("click", exportWithSources);
@@ -4464,18 +4441,9 @@
     });
 
     scroller.addEventListener("scroll", render, { passive: true });
-    window.addEventListener("resize", function () { rowHeight(); fitScroller(); render(); });
+    window.addEventListener("resize", function () { rowHeight(); syncSheets(); render(); });
     armLinks();
     armDetail();
-
-    document.querySelectorAll("thead th").forEach(function (th) {
-      th.addEventListener("click", function () {
-        var k = +th.dataset.k;
-        if (k === sortKey) sortDir = -sortDir; else { sortKey = k; sortDir = 1; }
-        showSortIndicator();
-        apply();
-      });
-    });
 
     var landed = new URLSearchParams(location.search);
     if (openPermalink(landed)) return;

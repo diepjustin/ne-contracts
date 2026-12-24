@@ -17,7 +17,8 @@
 //      only a new list goes back to the top), and Tab and
 //      Enter open a row without dropping focus on the body (fixed in Oct 2026: every
 //      scroll re-rendered the focused row away);
-//   4. axe-core finds no WCAG 2.1 A or AA violation with a row open, on both viewports.
+//   4. axe-core finds no WCAG 2.1 A or AA violation with a record, the explainer or the
+//      filters open, on both viewports, and Escape shuts the record and returns to its row;
 //   5. the search finds a vendor however its name is punctuated, spaced or ordered, the
 //      Agency box answers to "dot", and a "Began or ends" preset narrows the table, goes
 //      into the address and comes back out of it with Reset (added in Nov 2026, when
@@ -28,6 +29,10 @@
 //      line; and axe finds nothing in the totals view on either viewport (added in Dec
 //      2026 with the totals, which readers quote, so a sum that disagrees with the
 //      records it came from must not deploy).
+//   7. at fourteen window sizes from 320x568 to 1920x1080 the list is at least 220px tall
+//      with whole rows clear of everything else on the page, no amount, document number or
+//      begin date is cut, and nothing scrolls sideways (added with the Dec 2026 side rail,
+//      in place of the test that the filter bar was only sticky where it fit).
 //
 // Each failure is a ::error line, and any of them exits 1. Needs playwright and
 // axe-core: pages.yml and ci.yml install pinned versions outside the checkout for the
@@ -295,11 +300,20 @@ async function checkSearch(page) {
   if (recent === all) fail("began or ends", `"Began, last 90 days" left the count at ${all}`);
   if (linked !== "began90") fail("began or ends", `the address carries when=${linked}, not began90`);
   await checkChanges(page, count);
-  await page.click('thead th[data-k="3"]');
+  await page.selectOption("#sort", "3:1");
+  // Type is a pair of radio buttons over a hidden select since the Dec 2026 side rail:
+  // the button has to filter, and Reset has to move the button back, not only the select.
+  await page.check('#type-set input[value="Contract"]');
+  const typed = new URL(page.url()).searchParams;
+  if (typed.get("type") !== "Contract" || typed.get("sort") !== "begins") {
+    fail("filters", `the address carries type=${typed.get("type")}, sort=${typed.get("sort")}, not Contract, begins`);
+  }
   await page.click("#reset");
-  await page.waitForFunction(() => !/[?&](when|sort|agency)=/.test(location.search), null, { timeout: 5000 }).catch(() => {});
+  if (!(await page.isChecked('#type-set input[value=""]'))) fail("reset", "Reset left the Type button on Contract");
+  if ((await page.inputValue("#sort")) !== "2:-1") fail("reset", "Reset left the Sort box off Amount, largest first");
+  await page.waitForFunction(() => !/[?&](when|sort|agency|type)=/.test(location.search), null, { timeout: 5000 }).catch(() => {});
   const left = new URL(page.url()).searchParams;
-  for (const key of ["when", "sort", "agency"]) {
+  for (const key of ["when", "sort", "agency", "type"]) {
     if (left.has(key)) fail("reset", `Reset left ${key}=${left.get(key)} in the address`);
   }
 }
@@ -393,15 +407,7 @@ async function checkTotals(browser, base, name) {
   if (Math.abs(total - shownTotal) > got.lines.length) {
     fail(`${name}: totals`, `the lines add up to $${total}, the status bar says $${shownTotal}`);
   }
-  await page.addScriptTag({ content: AXE });
-  const found = await page.evaluate(() => window.axe.run(document, {
-    runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] },
-  }));
-  for (const v of found.violations) {
-    fail(`${name}: totals: axe ${v.id}`, `${v.help} (${v.nodes.length} element(s)), e.g. ` +
-      v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join("; "));
-  }
-  console.log(`${name}: totals: axe: ${found.violations.length} violation(s)`);
+  await axe(page, `${name}: totals`);
   if (name === "desktop" && got.lines.length > 1) {
     const [download] = await Promise.all([page.waitForEvent("download", { timeout: 30000 }), page.click("#totals-csv")]);
     const text = fs.readFileSync(await download.path(), "utf8");
@@ -456,14 +462,64 @@ async function checkChanges(page, count) {
   }
   // Newest first by First seen: the top row carries a date, and no row below it a later one.
   await page.selectOption("#when", "");
-  await page.click('thead th[data-k="8"]');
-  await page.click('thead th[data-k="8"]');
+  await page.selectOption("#sort", "8:-1");
   const dates = await page.$$eval("#rows tr[data-row] td.seen", (cells) => cells.map((c) => c.textContent));
   const key = (d) => d ? d.slice(6) + d.slice(0, 2) + d.slice(3, 5) : "";
   const sorted = dates.length > 0 && dates[0] !== "" &&
     dates.every((d, i) => i === 0 || key(d) <= key(dates[i - 1]));
   console.log(`changes: First seen, newest first, opens on ${dates[0] || "(blank)"}`);
   if (!sorted) fail("changes", `First seen newest first drew ${JSON.stringify(dates.slice(0, 5))}`);
+}
+
+// axe-core over the page as it stands, for what WCAG 2.1 A and AA ask.
+async function axe(page, what) {
+  if (!(await page.evaluate(() => !!window.axe))) await page.addScriptTag({ content: AXE });
+  const found = await page.evaluate(() => window.axe.run(document, {
+    runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] },
+  }));
+  for (const v of found.violations) {
+    fail(`${what}: axe ${v.id}`, `${v.help} (${v.nodes.length} element(s)), e.g. ` +
+      v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join("; "));
+  }
+  console.log(`${what}: axe: ${found.violations.length} violation(s), ${found.passes.length} rule(s) passed`);
+}
+
+// The list can be brought on screen whole, with nothing laid over it, at every size. Sep
+// 2026: a filter bar pinned to the top of a phone was taller than the phone, and not one
+// row could be scrolled out from under it, while the data and the selftest were right.
+const SIZES = [[320, 568], [375, 667], [390, 664], [430, 932], [667, 375], [844, 390], [932, 430],
+               [768, 1024], [861, 541], [1024, 768], [1279, 800], [1280, 600], [1366, 657], [1920, 1080]];
+async function checkSizes(browser, base) {
+  const { context, page } = await open(browser, base, VIEWPORTS.desktop);
+  await page.waitForFunction(() => !document.getElementById("scroller").hidden, null, { timeout: LOAD_MS });
+  for (const [width, height] of SIZES) {
+    await page.setViewportSize({ width, height });
+    const got = await page.evaluate(async () => {
+      const s = document.getElementById("scroller");
+      s.scrollIntoView({ block: "start" });
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      const box = s.getBoundingClientRect(), clear = [];
+      const rows = [...document.querySelectorAll("#rows tr[data-row]")];
+      for (const tr of rows) {
+        const r = tr.getBoundingClientRect();
+        if (r.top < box.top - 1 || r.bottom > box.bottom + 1 || r.bottom > innerHeight) continue;
+        const at = [r.top + 2, r.bottom - 2].map((y) => document.elementFromPoint(r.left + r.width / 2, y));
+        if (at.every((e) => e && tr.contains(e))) clear.push(tr.dataset.row);
+      }
+      const cut = rows.filter((tr) => ["amt", "doc", "begin"].some((c) => {
+        const td = tr.querySelector("td." + c), a = td.querySelector("a") || td;
+        return a.scrollWidth > a.clientWidth + 1 && a.clientWidth > 0;
+      })).length;
+      return { height: Math.round(box.height), clear: clear.length, cut, drawn: rows.length,
+               sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+    });
+    console.log(`${width}x${height}: list ${got.height} px, ${got.clear} whole rows clear, ` +
+      `${got.cut} of ${got.drawn} with a cut value, ${got.sideways} px sideways`);
+    if (got.height < 219 || got.clear < 2) fail(`list at ${width}x${height}`, `${got.height} px tall with ${got.clear} rows clear of everything else`);
+    if (got.cut) fail(`list at ${width}x${height}`, `${got.cut} rows cut an amount, a document number or a date`);
+    if (got.sideways > 0) fail(`page at ${width}x${height}`, `it scrolls ${got.sideways} px sideways`);
+  }
+  await context.close();
 }
 
 async function checkPage(browser, base, name) {
@@ -598,10 +654,29 @@ async function checkPage(browser, base, name) {
     console.log(`${name}: no row opens (this build has no descriptions or AI summaries)`);
   }
 
+  // On a phone the record covers the list: what is behind it must be out of reach, and
+  // Escape must give the list back with focus on the row that opened it.
+  const phone = await page.isVisible("#filters-toggle");
+  if (opens) {
+    await axe(page, `${name}: record open`);
+    const behind = await page.$eval("#list", (l) => l.inert);
+    if (behind !== phone) fail(`${name}: record`, `the list behind an open record is ${behind ? "" : "not "}inert`);
+    await page.keyboard.press("Escape");
+    const back = await page.evaluate(() => ({ shut: document.getElementById("detail").hidden,
+      row: !!document.activeElement.dataset.row, inert: document.getElementById("list").inert }));
+    console.log(`${name}: Escape: record ${back.shut ? "shut" : "NOT shut"}, focus ${back.row ? "on its row" : "lost"}`);
+    if (!back.shut || !back.row || back.inert) fail(`${name}: record`, `Escape left ${JSON.stringify(back)}`);
+  }
+  // The explainer carries the disclaimers, so its button has to reach it at every size.
+  await page.click("#about-open");
+  if (!(await page.isVisible("#about h2"))) fail(`${name}: about`, "How this page works did not show the explainer");
+  await axe(page, `${name}: about open`);
+  await page.keyboard.press("Escape");
+
   // The agency list has to open on the screen. Until Nov 2026 a phone showed it 135px
   // off the left edge: it is wider than the box and was hung off the box's right side.
   // On a phone the filters sit behind one button since Dec 2026; open it the way a reader would.
-  if (await page.isVisible("#filters-toggle")) {
+  if (phone) {
     await page.click("#filters-toggle");
     if (!(await page.isVisible("#entity-q"))) fail(`${name}: filters`, "the Filters button did not show the filters");
   }
@@ -619,16 +694,7 @@ async function checkPage(browser, base, name) {
   }
   await page.keyboard.press("Escape");
 
-  await page.addScriptTag({ content: AXE });
-  const found = await page.evaluate(() => window.axe.run(document, {
-    runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] },
-  }));
-  for (const v of found.violations) {
-    fail(`${name}: axe ${v.id}`, `${v.help} (${v.nodes.length} element(s)), e.g. ` +
-      v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join("; "));
-  }
-  console.log(`${name}: axe: ${found.violations.length} violation(s), ${found.passes.length} rule(s) passed`);
-
+  await axe(page, `${name}: filters`);
   for (const e of errors) fail(`${name}: page error`, e);
   for (const u of new Set(external)) fail(`${name}: request off this server`, u);
   await context.close();
@@ -646,6 +712,7 @@ async function checkPage(browser, base, name) {
     if (await checkSelftest(browser, base)) {
       for (const name of Object.keys(VIEWPORTS)) await checkPage(browser, base, name);
       for (const name of Object.keys(VIEWPORTS)) await checkTotals(browser, base, name);
+      await checkSizes(browser, base);
     }
   } catch (e) {
     fail("the check itself failed", e && e.stack || e);

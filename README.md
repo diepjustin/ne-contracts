@@ -115,8 +115,11 @@ The lint reads the code; `scripts/check_page.cjs` runs it. It serves a built sit
 127.0.0.1, opens it in Chromium, and fails if `?selftest=1` does not end "all checks
 passed", if the page throws or asks for anything off that server, if a search does not
 narrow the count, if Tab through the rows or Enter on one drops focus on the body, or if
-axe-core finds a WCAG 2.1 A or AA violation with a row open — on a 1366×900 desktop and
-a 390×844 phone. Since Nov 2026 it also holds [the search](#how-the-search-matches) to 60
+axe-core finds a WCAG 2.1 A or AA violation with a record, the explainer or the filters
+open — on a 1366×900 desktop and a 390×844 phone. Since Dec 2026 it also resizes the window
+to fourteen sizes from 320×568 to 1920×1080 and fails if the list has less than 220px or two
+whole rows clear of everything else, if a row cuts its amount, document number or begin
+date, or if anything scrolls sideways. Since Nov 2026 it also holds [the search](#how-the-search-matches) to 60
 known answers, looks up a vendor from the table with its name run together and with its
 words reversed, searches a vendor and a topic together and a plural with descriptions
 ticked, checks that every row the AI summaries add is counted and marked as such, types "dot" into the Agency box, checks that a "Began or ends" preset

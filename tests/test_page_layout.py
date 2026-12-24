@@ -1,18 +1,18 @@
-"""The filter bar may only be sticky where it leaves room for the table.
+"""Nothing on the page may be laid over the records, or leave them no room.
 
-`.controls` was `position: sticky` at every width. On a phone it wraps to
-596-732px -- taller than the screen -- and fitScroller holds the table at
-MIN_TABLE_H and lets the page scroll to reach it, so the pinned bar rode that
-scroll down on top of the table. At 375x667, 390x664 and 320x568 not one
-pixel of the table could be brought into view, and a row given focus sat
-underneath the bar. Nothing failed: the data was right, the selftest
-passed, and at desktop widths the page looked exactly as designed.
+Until Dec 2026 the filters were a bar above the table, `position: sticky` at
+every width. On a phone it wrapped to 596-732px -- taller than the screen --
+and rode down over the table as the page scrolled: at 375x667, 390x664 and
+320x568 not one pixel of the table could be brought into view, and a row
+given focus sat underneath the bar. Nothing failed: the data was right, the
+selftest passed, and at desktop widths the page looked exactly as designed.
 
-There is no browser in this suite, so this cannot prove what a phone shows;
-the browser measurements in docs/HISTORY.md are that proof.
-What it can do is evaluate the page's own stylesheet the way the cascade does
-for a given viewport, and refuse a change that puts the sticky bar back on a
-phone or takes it away from the desktop it was designed for.
+The filters are a rail beside the records now, and on a phone a sheet opened
+over the page. scripts/check_page.cjs measures the result in a browser, at
+fourteen window sizes. There is no browser in this suite, but it runs in
+seconds on every push: it evaluates the page's own stylesheet the way the
+cascade does for a given viewport, and refuses a change that pins something
+over the list again or takes away the room the list is given.
 """
 
 import os
@@ -22,19 +22,6 @@ import pytest
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 PAGE = os.path.join(ROOT, "index.html")
-
-# Measured 29 Sep 2026 in Chrome on macOS: the bar's height at each width
-# band above the page's 720px breakpoint, with the payload loaded. Re-measure
-# (document.querySelector(".controls").offsetHeight) when the controls change.
-#
-# 10 Nov 2026: "Began or ends" was added, and the amounts and the dates became
-# two groups so that the bar would not gain a row. Not re-measured on macOS.
-# In Chromium on Linux, whose wider fonts make this bar 393, 318, 318 and 166px
-# at these four widths, it measured the same before and after the change, so
-# the figures below were left as they are. Below 720px the bar is one row
-# (75px) taller than it was.
-BAR_HEIGHT_ABOVE_720 = [(721, 391), (768, 318), (1024, 242), (1366, 166)]
-
 
 def read_page():
     with open(PAGE, encoding="utf-8") as fh:
@@ -109,8 +96,8 @@ def page_rules(html=None):
 
 def computed(prop, selector, width, height, parsed=None):
     """The last declaration of `prop` on `selector` that applies, as a browser
-    would cascade it. Every rule naming .controls has the same specificity, so
-    source order decides."""
+    would cascade it. The selector is matched as written, so every rule it finds
+    has the same specificity and source order decides."""
     value = None
     for query, sels, decls in parsed if parsed is not None else page_rules():
         if selector not in sels or not matches(query, width, height):
@@ -123,52 +110,101 @@ def computed(prop, selector, width, height, parsed=None):
     return value
 
 
-def min_table_h(html):
-    m = re.search(r"var MIN_TABLE_H = (\d+);", html)
-    assert m, "MIN_TABLE_H not found in index.html"
+def px(value):
+    m = re.fullmatch(r"(\d+)(?:px)?", value or "")
+    assert m, "not a pixel length: %r" % value
     return int(m.group(1))
 
 
-# The viewports the bug was measured at, plus the common phone sizes around
-# them, upright and on their side.
+MIN_LIST_H = 220
 PHONES = [(320, 568), (320, 640), (375, 667), (390, 664), (390, 844),
           (414, 896), (430, 932)]
 PHONES_LANDSCAPE = [(568, 320), (667, 375), (844, 390), (932, 430)]
-# Where the sticky bar leaves the table its room, and should keep doing so.
-ROOMY = [(768, 1024), (1024, 768), (1280, 800), (1440, 900), (1920, 1080)]
+# Where the three-part frame leaves the list its room, and should keep doing so.
+ROOMY = [(1024, 768), (1280, 720), (1366, 657), (1440, 900), (1920, 1080)]
+EVERY_SIZE = [(w, h) for w in list(range(320, 1500, 20)) + [860, 861, 1279, 1280]
+              for h in list(range(320, 1100, 20)) + [540, 541]]
+
+
+def framed(width, height, parsed=None):
+    """Is this window given the fixed frame, or the page that scrolls?"""
+    return computed("height", ".app", width, height, parsed) == "100vh"
 
 
 @pytest.mark.parametrize("width,height", PHONES + PHONES_LANDSCAPE)
-def test_filter_bar_scrolls_away_on_phones(width, height):
-    assert computed("position", ".controls", width, height) == "static"
+def test_a_phone_gets_the_page_that_scrolls(width, height):
+    assert computed("height", ".app", width, height) == "auto"
+    assert computed("display", ".rail", width, height) == "none", "the filters start shut"
 
 
 @pytest.mark.parametrize("width,height", ROOMY)
-def test_filter_bar_stays_pinned_where_it_fits(width, height):
-    # The desktop and tablet behaviour the bar was designed for.
-    assert computed("position", ".controls", width, height) == "sticky"
-    # 0 since the Dec 2026 redesign put the header and the bar on one surface;
-    # 12px was the gap between two floating cards.
-    assert computed("top", ".controls", width, height) == "0"
+def test_a_desktop_gets_the_frame_with_the_filters_beside_the_list(width, height):
+    assert framed(width, height)
+    assert computed("display", ".rail", width, height) == "flex"
+    assert computed("position", ".rail", width, height) is None
 
 
-def test_sticky_only_where_bar_and_minimum_table_both_fit():
-    # The rule itself, rather than a list of devices: wherever the bar is
-    # pinned, the viewport must hold its top offset, the bar, and the
-    # shortest table fitScroller will draw. Walks every height at each
-    # measured width band, so a threshold lowered past what the bar needs
-    # fails here even if no named device sits in the gap.
+def test_nothing_above_the_list_is_ever_pinned():
+    parsed = page_rules()
+    for width, height in EVERY_SIZE:
+        for part in ("header", ".find", ".status", ".list"):
+            assert computed("position", part, width, height, parsed) in (None, "static"), (
+                "%s is pinned at %dx%d" % (part, width, height))
+
+
+def test_the_list_keeps_its_minimum_height_everywhere():
+    parsed = page_rules()
+    for width, height in EVERY_SIZE:
+        for box in ("#scroller", "#totals"):
+            assert px(computed("min-height", box, width, height, parsed)) >= MIN_LIST_H
+        if framed(width, height, parsed):
+            # Header and footer at their tallest, measured 24 Dec 2026 in Chromium on
+            # Linux at 861px wide, are 52 and 89px. What is left has to hold the
+            # list whole; where the controls above it do not also fit, the middle
+            # column scrolls to it on its own.
+            assert height - 52 - 89 >= MIN_LIST_H
+            assert computed("overflow-y", ".list", width, height, parsed) == "auto"
+
+
+def test_the_bottom_bar_never_covers_the_end_of_the_list():
+    """The one thing pinned on a phone. The list is shorter than the window by
+    more than the bar's height, so it can be scrolled wholly clear of it, and
+    the page ends with room for the bar under the footer."""
+    parsed = page_rules()
+    for width, height in EVERY_SIZE:
+        if framed(width, height, parsed):
+            assert computed("position", ".tools", width, height, parsed) is None
+            continue
+        assert computed("position", ".tools", width, height, parsed) == "fixed"
+        assert computed("bottom", ".tools", width, height, parsed) == "0"
+        bar = px(computed("height", ".tools", width, height, parsed))
+        tall = re.fullmatch(r"calc\(100svh - (\d+)px\)",
+                            computed("height", "#scroller", width, height, parsed))
+        assert tall and int(tall.group(1)) >= bar
+        assert px(computed("padding-bottom", ".app", width, height, parsed)) >= bar
+        assert height - bar >= MIN_LIST_H
+
+
+def test_the_script_and_the_stylesheet_agree_on_what_a_phone_is():
+    # The script picks the row height the list is virtualised on, and whether an
+    # open record covers the list, by this query; the stylesheet draws both by
+    # its own copy. Apart, every row past the first screen lands in the wrong place.
+    html = read_page()
+    m = re.search(r'window\.matchMedia\("([^"]+)"\)', html)
+    assert m, "the narrow query was not found in index.html"
+    queries = {q for q, sels, _ in page_rules(html) if ".app" in sels and q}
+    assert queries == {m.group(1)}
+
+
+def test_the_row_heights_in_the_script_are_the_stylesheets():
     html = read_page()
     parsed = page_rules(html)
-    floor = min_table_h(html)
-    for width, bar in BAR_HEIGHT_ABOVE_720:
-        for height in range(300, 1400, 5):
-            if computed("position", ".controls", width, height, parsed) != "sticky":
-                continue
-            top = int(computed("top", ".controls", width, height, parsed).removesuffix("px"))
-            assert height >= top + bar + floor, (
-                "sticky at %dx%d, where a %dpx bar leaves the table %dpx"
-                % (width, height, bar, height - top - bar))
+    m = re.search(r"var TABLE_ROW_H = (\d+), CARD_H = (\d+)", html)
+    assert m, "TABLE_ROW_H and CARD_H not found in index.html"
+    row = "#scroller tr[data-row]"
+    assert px(computed("height", row, 1366, 900, parsed)) == int(m.group(1))
+    for width, height in PHONES + PHONES_LANDSCAPE:
+        assert px(computed("height", row, width, height, parsed)) == int(m.group(2))
 
 
 def test_the_evaluator_reads_media_queries_the_way_a_browser_does():
@@ -180,29 +216,3 @@ def test_the_evaluator_reads_media_queries_the_way_a_browser_does():
     assert not matches("(prefers-color-scheme: dark)", 1280, 800)
     assert matches("(min-width: 600px) and (max-width: 900px)", 700, 500)
     assert not matches("(min-width: 600px) and (max-width: 900px)", 901, 500)
-
-
-def test_sticky_never_returns_in_the_narrow_band_where_the_bar_is_tallest():
-    """Between 601 and 720px wide the bar wraps to 596-732px on a phone and the
-    page's own breakpoint is what keeps it unpinned. The check above walks the
-    bands from 721px up; this one walks the band beneath, against the shortest
-    bar measured there (596px), so lowering the breakpoint below 720px fails
-    here even if no named device sits in the gap. A range stepped by 5 from
-    601 never reaches 720, the edge itself, so it is added by hand."""
-    html = read_page()
-    parsed = page_rules(html)
-    floor = min_table_h(html)
-    worst_case_bar = 596
-    for width in list(range(601, 721, 5)) + [720]:
-        for height in range(300, 1400, 5):
-            if computed("position", ".controls", width, height, parsed) != "sticky":
-                continue
-            top = int(computed("top", ".controls", width, height, parsed).removesuffix("px"))
-            assert height >= top + worst_case_bar + floor, (
-                "sticky at %dx%d, where even the shortest narrow-band bar leaves the table %dpx"
-                % (width, height, height - top - worst_case_bar))
-
-
-def test_the_breakpoint_edge_itself_is_unpinned():
-    assert computed("position", ".controls", 720, 1000) == "static"
-    assert computed("position", ".controls", 721, 1000) == "sticky"

@@ -56,6 +56,11 @@ given viewport and fails if the bar is sticky anywhere it cannot fit. **A sticky
 has to be shorter than the viewport, less whatever it must leave room for, at every
 width the page supports** — check it at a phone size, not just the one it was drawn at.
 
+In Dec 2026 the bar went: the filters are a rail beside the list, or a sheet opened over it
+on a phone, and the list's height is the stylesheet's rather than a script's measurement
+of everything around it. `scripts/check_page.cjs` now asks the same question in a browser
+at fourteen window sizes, and the test refuses anything pinned above the list.
+
 **Both purchase-order forms wrap their description column, and both parsers stopped at
 the first line.** The single worst bug here, and it survived because the documentation
 asserted the opposite: that the University's 40-character column *cut* the text and we
